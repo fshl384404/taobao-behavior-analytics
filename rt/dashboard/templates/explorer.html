@@ -185,6 +185,28 @@
       <div><dt>概率排名</dt><dd id="drawer-rank">--</dd></div>
       <div><dt>同区间会话</dt><dd id="drawer-band-count">--</dd></div>
     </dl>
+    <section class="drawer-section">
+      <div class="drawer-section-heading">
+        <h3>会话特征</h3>
+        <span id="drawer-detail-status">正在读取</span>
+      </div>
+      <table class="definition-table drawer-feature-table">
+        <thead><tr><th>特征</th><th class="numeric">会话值</th><th class="numeric">模型重要性</th></tr></thead>
+        <tbody id="drawer-features">
+          <tr><td colspan="3" class="empty-cell">正在读取会话特征</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="drawer-section">
+      <div class="drawer-section-heading">
+        <h3>行为路径</h3>
+        <span id="drawer-path-count"></span>
+      </div>
+      <ol class="behavior-path" id="drawer-path">
+        <li class="empty-state">正在读取行为记录</li>
+      </ol>
+      <button class="button-link is-hidden" id="toggle-path" type="button">展开全部行为</button>
+    </section>
     <p class="drawer-note">预测概率用于会话排序，不代表经过校准的真实成交概率。</p>
     <div class="drawer-actions">
       <button class="button-link" id="copy-user-id" type="button">复制用户 ID</button>
@@ -204,6 +226,10 @@
     let updated = {};
     let drawerUser = null;
     let drawerTrigger = null;
+    let featureMetadata = [];
+    let currentDetail = null;
+    let pathExpanded = false;
+    let drawerRequestId = 0;
 
     const scoreRange = score => {
       if (score >= 0.7) return ['≥ 70%', 'high'];
@@ -414,6 +440,8 @@
       if (!row) return;
       drawerUser = userId;
       drawerTrigger = trigger;
+      currentDetail = null;
+      pathExpanded = false;
       const [range, level] = scoreRange(row.score);
       const ranked = [...state.sessions.rows].sort((a, b) => b.score - a.score);
       const rank = ranked.findIndex(item => item.user_id === userId && item.session_no === sessionNo) + 1;
@@ -426,20 +454,97 @@
       document.getElementById('drawer-label').textContent = row.label ? '购买' : '未购买';
       document.getElementById('drawer-rank').textContent = `第 ${rank} / ${state.sessions.rows.length} 名`;
       document.getElementById('drawer-band-count').textContent = `${bandCount} 个`;
+      document.getElementById('drawer-detail-status').textContent = '正在读取';
+      document.getElementById('drawer-features').innerHTML =
+        '<tr><td colspan="3" class="empty-cell">正在读取会话特征</td></tr>';
+      document.getElementById('drawer-path-count').textContent = '';
+      document.getElementById('drawer-path').innerHTML =
+        '<li class="empty-state">正在读取行为记录</li>';
+      document.getElementById('toggle-path').classList.add('is-hidden');
 
       const drawer = document.getElementById('session-drawer');
       drawer.classList.remove('is-hidden');
       drawer.setAttribute('aria-hidden', 'false');
       document.body.classList.add('drawer-open');
       document.getElementById('close-drawer').focus();
+      loadSessionDetail(userId, sessionNo);
     }
 
     function closeDrawer() {
+      drawerRequestId += 1;
       const drawer = document.getElementById('session-drawer');
       drawer.classList.add('is-hidden');
       drawer.setAttribute('aria-hidden', 'true');
       document.body.classList.remove('drawer-open');
       if (drawerTrigger) drawerTrigger.focus();
+    }
+
+    function featureValue(name, value) {
+      if (value === undefined || value === null) return '--';
+      if (name === 'duration_sec') {
+        const seconds = Math.max(0, Number(value));
+        return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
+      }
+      if (['cart_view_ratio', 'fav_view_ratio'].includes(name)) {
+        return App.percent(value);
+      }
+      if (name === 'view_per_item') return Number(value).toFixed(2);
+      if (name === 'start_hour') return `${value} 时`;
+      if (name === 'weekday') {
+        return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][Number(value) - 1] || String(value);
+      }
+      return App.number(value);
+    }
+
+    function renderFeatures(detail) {
+      const rows = featureMetadata
+        .filter(feature => detail.features?.[feature.name] !== undefined)
+        .slice(0, 8);
+      document.getElementById('drawer-features').innerHTML = rows.map(feature => `
+        <tr>
+          <td>${App.escape(feature.label)}</td>
+          <td class="numeric">${featureValue(feature.name, detail.features[feature.name])}</td>
+          <td class="numeric">${App.percent(feature.importance)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="3" class="empty-cell">暂无特征数据</td></tr>';
+    }
+
+    function renderPath(detail) {
+      const labels = { pv: '浏览', fav: '收藏', cart: '加购', buy: '购买' };
+      const path = detail.path || [];
+      const visible = pathExpanded ? path : path.slice(0, 12);
+      document.getElementById('drawer-path-count').textContent =
+        `共 ${App.number(detail.event_count)} 条行为${detail.path_truncated ? ' · 明细保留前 80 条' : ''}`;
+      document.getElementById('drawer-path').innerHTML = visible.map(event => `
+        <li data-behavior="${App.escape(event.behavior_type)}">
+          <time>${App.escape(event.time)}</time>
+          <strong>${labels[event.behavior_type] || App.escape(event.behavior_type)}</strong>
+          <span>商品 ${event.item_id} · 品类 ${event.category_id}</span>
+        </li>
+      `).join('') || '<li class="empty-state">该会话没有可显示的行为记录</li>';
+      const toggle = document.getElementById('toggle-path');
+      const canExpand = path.length > 12;
+      toggle.classList.toggle('is-hidden', !canExpand);
+      toggle.textContent = pathExpanded ? '收起行为路径' : '展开全部行为';
+    }
+
+    async function loadSessionDetail(userId, sessionNo) {
+      const requestId = ++drawerRequestId;
+      try {
+        const detail = await App.getJson(`/api/session/${userId}/${sessionNo}`);
+        if (requestId !== drawerRequestId) return;
+        currentDetail = detail;
+        document.getElementById('drawer-detail-status').textContent = '特征已加载';
+        renderFeatures(detail);
+        renderPath(detail);
+      } catch (error) {
+        if (requestId !== drawerRequestId) return;
+        document.getElementById('drawer-detail-status').textContent = '明细未生成';
+        document.getElementById('drawer-features').innerHTML =
+          '<tr><td colspan="3" class="empty-cell">运行 scripts/build_session_details.py 后可查看会话特征</td></tr>';
+        document.getElementById('drawer-path').innerHTML =
+          '<li class="empty-state">该会话的行为路径尚未生成</li>';
+      }
     }
 
     function updateActiveDataset(name) {
@@ -474,6 +579,7 @@
         const data = await App.getJson('/api/explorer');
         state.sessions.rows = data.sessions || [];
         state.categories.rows = data.categories || [];
+        featureMetadata = data.feature_metadata || [];
         updated = data.updated || {};
         document.getElementById('session-tab-count').textContent = state.sessions.rows.length;
         document.getElementById('category-tab-count').textContent = state.categories.rows.length;
@@ -505,6 +611,11 @@
       if (drawerUser !== null) {
         copyText(String(drawerUser), event.currentTarget, '用户 ID 已复制');
       }
+    });
+    document.getElementById('toggle-path').addEventListener('click', () => {
+      if (!currentDetail) return;
+      pathExpanded = !pathExpanded;
+      renderPath(currentDetail);
     });
 
     ['session-search', 'session-score-filter', 'session-label-filter'].forEach(id => {

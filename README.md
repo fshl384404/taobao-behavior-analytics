@@ -13,6 +13,7 @@ end-to-end offline and streaming analytics workflow.
 - Score current streaming micro-batch user aggregates with the trained GBT model.
 - Display live metrics, offline analysis, model evaluation and query tools in a six-page web application.
 - Preserve explorer filters, sorting and pagination in the page URL.
+- Show session feature values and reconstructed event paths in a drill-down drawer.
 
 ## Architecture
 
@@ -65,6 +66,7 @@ Spark Structured Streaming --> metrics.json / scores.json --> Flask
 │   ├── offline_analysis.sh
 │   ├── build_session_dataset.sh
 │   ├── run_ml.sh
+│   ├── build_session_details.py
 │   ├── run_realtime.sh
 │   ├── start_flask.sh
 │   ├── restart_demo.sh
@@ -126,6 +128,7 @@ bash scripts/load_hive.sh
 bash scripts/offline_analysis.sh
 bash scripts/build_session_dataset.sh
 bash scripts/run_ml.sh
+python3 scripts/build_session_details.py
 ```
 
 ## Web Routes
@@ -146,6 +149,7 @@ JSON endpoints:
 /api/offline
 /api/model
 /api/explorer
+/api/session/<user_id>/<session_no>
 /api/health
 ```
 

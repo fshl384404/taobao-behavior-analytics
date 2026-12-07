@@ -676,11 +676,15 @@ body.drawer-open { overflow: hidden; }
 }
 
 .drawer-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 18px;
   padding: 22px;
+  background: var(--surface);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -707,6 +711,65 @@ body.drawer-open { overflow: hidden; }
 .drawer-details { margin: 0 22px; border-top: 1px solid var(--rule); }
 .drawer-note { margin: 18px 22px; color: var(--muted); font-size: 10px; line-height: 1.65; }
 .drawer-actions { padding: 0 22px 22px; }
+
+.drawer-section {
+  margin: 24px 22px 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+  scroll-margin-top: 88px;
+}
+
+.drawer-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+
+.drawer-section-heading h3 { margin: 0; font-size: 14px; }
+.drawer-section-heading span { color: var(--muted); font-size: 9px; }
+.drawer-feature-table th,
+.drawer-feature-table td { padding: 9px 0; }
+.drawer-feature-table td:first-child { width: 46%; }
+
+.behavior-path {
+  position: relative;
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.behavior-path li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 58px 42px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  padding: 9px 0 9px 16px;
+  border-top: 1px solid var(--rule);
+}
+
+.behavior-path li:first-child { border-top: 0; }
+.behavior-path li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  width: 6px;
+  height: 6px;
+  background: var(--muted);
+}
+.behavior-path li[data-behavior="pv"]::before { background: var(--pv); }
+.behavior-path li[data-behavior="fav"]::before { background: var(--fav); }
+.behavior-path li[data-behavior="cart"]::before { background: var(--cart); }
+.behavior-path li[data-behavior="buy"]::before { background: var(--buy); }
+.behavior-path time { color: var(--muted); font-family: var(--font-number); font-size: 9px; font-variant-numeric: tabular-nums; }
+.behavior-path strong { color: var(--ink); font-size: 10px; font-weight: 600; }
+.behavior-path span { overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-section > .button-link { margin-top: 10px; }
 
 .definition-table { width: 100%; border-collapse: collapse; }
 .definition-table th,

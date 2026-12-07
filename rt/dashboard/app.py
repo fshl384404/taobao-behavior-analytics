@@ -15,6 +15,10 @@ RT_DIR = os.environ.get("RT_DIR", os.path.dirname(DASHBOARD_DIR))
 PROJECT_ROOT = os.path.dirname(RT_DIR)
 OFFLINE_DIR = os.environ.get("OFFLINE_DIR", os.path.join(PROJECT_ROOT, "output"))
 ML_DIR = os.environ.get("ML_DIR", os.path.join(PROJECT_ROOT, "ml"))
+SESSION_DETAILS_FILE = os.environ.get(
+    "SESSION_DETAILS_FILE",
+    os.path.join(ML_DIR, "output", "session_details.json"),
+)
 
 
 def load_json(path):
@@ -184,11 +188,26 @@ def explorer_data():
     return jsonify({
         "sessions": load_top_sessions(100),
         "categories": categories,
+        "feature_metadata": load_json(
+            os.path.join(DASHBOARD_DIR, "model_metrics.json")
+        ).get("features", []),
         "updated": {
             "sessions": file_state(os.path.join(ML_DIR, "output", "top_sessions.csv"))["updated_at"],
             "categories": file_state(os.path.join(OFFLINE_DIR, "category_top20.tsv"))["updated_at"],
         },
     })
+
+
+@app.route("/api/session/<int:user_id>/<int:session_no>")
+def session_detail(user_id, session_no):
+    details = load_json(SESSION_DETAILS_FILE).get("sessions", {})
+    detail = details.get(f"{user_id}-{session_no}")
+    if not detail:
+        return jsonify({
+            "error": "会话明细尚未生成",
+            "hint": "运行 scripts/build_session_details.py",
+        }), 404
+    return jsonify(detail)
 
 
 @app.route("/api/health")

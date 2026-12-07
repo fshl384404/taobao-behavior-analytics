@@ -43,7 +43,16 @@
 
   async function getJson(url) {
     const response = await fetch(url, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`请求 ${url} 返回 ${response.status}`);
+    if (!response.ok) {
+      let message = `请求 ${url} 返回 ${response.status}`;
+      try {
+        const payload = await response.json();
+        if (payload.error) message = payload.error;
+      } catch (error) {
+        // Keep the status-based message when the response is not JSON.
+      }
+      throw new Error(message);
+    }
     return response.json();
   }
 
