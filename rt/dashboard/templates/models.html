@@ -38,10 +38,10 @@
     <p>左图为五项指标对比；右表为 GBT 在测试集上的混淆矩阵。</p>
   </div>
   <div class="grid-12">
-    <article class="col-7 data-surface">
+    <article class="col-6 data-surface">
       <div class="chart chart-lg" id="comparisonChart" role="img" aria-label="逻辑回归与梯度提升树指标对比"></div>
     </article>
-    <article class="col-5 data-surface">
+    <article class="col-6 data-surface">
       <div class="window-summary-header">
         <strong>GBT 混淆矩阵</strong>
         <span class="section-note">测试集</span>
@@ -75,8 +75,8 @@
         <span class="section-note" id="segment-silhouette">轮廓系数：--</span>
       </div>
       <table class="definition-table">
-        <thead><tr><th>用户群</th><th class="numeric">人数</th><th class="numeric">占比</th><th class="numeric">平均 R</th><th class="numeric">平均 F</th></tr></thead>
-        <tbody id="segment-summary"><tr><td colspan="5" class="empty-cell">正在读取分群结果</td></tr></tbody>
+        <thead><tr><th>用户群</th><th class="numeric">人数</th><th class="numeric">占比</th><th class="numeric">平均 R</th><th class="numeric">平均 F</th><th class="numeric">平均 M</th></tr></thead>
+        <tbody id="segment-summary"><tr><td colspan="6" class="empty-cell">正在读取分群结果</td></tr></tbody>
       </table>
     </article>
   </div>
@@ -217,6 +217,7 @@
           <td class="numeric">${App.percent(segment.share)}</td>
           <td class="numeric">${Number(segment.avg_recency_days).toFixed(2)} 天</td>
           <td class="numeric">${Number(segment.avg_frequency).toFixed(2)} 次</td>
+          <td class="numeric">${Number(segment.avg_monetary).toFixed(2)} 次</td>
         </tr>
       `).join('');
       document.querySelectorAll('#segment-summary [data-segment]').forEach(row => {
@@ -285,7 +286,7 @@
       } catch (error) {
         document.getElementById('segment-note').textContent = error.message;
         document.getElementById('segment-summary').innerHTML =
-          '<tr><td colspan="5" class="empty-cell">运行 scripts/run_rfm.sh 后可查看用户分群</td></tr>';
+          '<tr><td colspan="6" class="empty-cell">运行 scripts/run_rfm.sh 后可查看用户分群</td></tr>';
       }
     }
 
