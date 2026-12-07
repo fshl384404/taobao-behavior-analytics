@@ -450,6 +450,73 @@ button { cursor: pointer; }
   font-variant-numeric: tabular-nums;
 }
 
+.matrix-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.matrix-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.matrix-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.quadrant-buy { background: var(--buy); }
+.quadrant-cart { background: var(--cart); }
+.quadrant-fav { background: var(--fav); }
+.quadrant-pv { background: var(--pv); }
+
+.opportunity-list { display: grid; }
+
+.opportunity-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 14px;
+  width: 100%;
+  padding: 13px 16px;
+  color: var(--ink-2);
+  text-align: left;
+  background: var(--surface);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.opportunity-item:last-child { border-bottom: 0; }
+.opportunity-item:hover { background: #f7f9f7; }
+.opportunity-item span { font-size: 11px; font-weight: 600; }
+.opportunity-item strong {
+  grid-column: 1;
+  font-family: var(--font-number);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.opportunity-item small {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 10px;
+}
+.opportunity-item b {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  color: var(--cart);
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .table-scroll { width: 100%; overflow-x: auto; }
 
 .data-table {

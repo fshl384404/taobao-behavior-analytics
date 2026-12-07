@@ -26,6 +26,10 @@ RFM_SEGMENTS_FILE = os.environ.get(
     "RFM_SEGMENTS_FILE",
     os.path.join(PROJECT_ROOT, "output", "rfm_segments.json"),
 )
+BUSINESS_INSIGHTS_FILE = os.environ.get(
+    "BUSINESS_INSIGHTS_FILE",
+    os.path.join(PROJECT_ROOT, "output", "business_insights.json"),
+)
 HBASE_REST_URL = os.environ.get("HBASE_REST_URL", "http://localhost:8086").rstrip("/")
 HBASE_TABLE = os.environ.get("HBASE_SESSION_TABLE", "taobao_realtime_session")
 
@@ -213,6 +217,11 @@ def offline_page():
     return render_template("offline.html")
 
 
+@app.route("/business")
+def business_page():
+    return render_template("business.html")
+
+
 @app.route("/models")
 def models_page():
     return render_template("models.html")
@@ -231,6 +240,7 @@ def system_page():
         {"name": "离线漏斗", "path": os.path.join(OFFLINE_DIR, "funnel.tsv")},
         {"name": "小时分布", "path": os.path.join(OFFLINE_DIR, "hourly.tsv")},
         {"name": "品类排行", "path": os.path.join(OFFLINE_DIR, "category_top20.tsv")},
+        {"name": "业务机会", "path": BUSINESS_INSIGHTS_FILE},
         {"name": "高潜会话", "path": os.path.join(ML_DIR, "output", "top_sessions.csv")},
         {"name": "用户分群", "path": RFM_SEGMENTS_FILE},
     ]
@@ -264,6 +274,17 @@ def model_summary():
         "metrics": load_json(os.path.join(DASHBOARD_DIR, "model_metrics.json")),
         "top_sessions": load_top_sessions(),
     })
+
+
+@app.route("/api/business")
+def business_insights():
+    data = load_json(BUSINESS_INSIGHTS_FILE)
+    if not data:
+        return jsonify({
+            "error": "业务机会结果尚未生成",
+            "hint": "运行 scripts/business_analysis.sh 和 scripts/run_rfm.sh",
+        }), 404
+    return jsonify(data)
 
 
 @app.route("/api/explorer")
@@ -339,6 +360,7 @@ def health():
             "realtime": realtime_state,
             "offline": file_state(os.path.join(OFFLINE_DIR, "funnel.tsv")),
             "scores": file_state(os.path.join(RT_DIR, "scores.json")),
+            "business": file_state(BUSINESS_INSIGHTS_FILE),
         },
         "hbase": {
             "connected": hbase_connected(),

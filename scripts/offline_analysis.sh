@@ -99,3 +99,6 @@ echo "--- 小时 ---"; head -8 "$OUT/hourly.tsv"
 echo "--- 星期 ---"; cat "$OUT/weekday.tsv"
 echo "--- 品类 Top10 ---"; head -10 "$OUT/category_top20.tsv"
 echo "--- RFM ---"; cat "$OUT/rfm_stats.tsv"
+
+echo "=== 4) 业务机会分析 ==="
+bash "$ROOT/scripts/business_analysis.sh"

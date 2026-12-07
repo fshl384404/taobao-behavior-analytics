@@ -21,7 +21,10 @@ end-to-end offline and streaming analytics workflow.
 - Evaluate probability calibration, Brier Score and six decision thresholds.
 - Score current streaming micro-batch user aggregates with the trained GBT model.
 - Persist real-time session scores to HBase through the HBase REST API.
-- Display live metrics, offline analysis, model evaluation and query tools in a six-page web application.
+- Build category conversion matrices, repurchase intervals and a ranked user
+  list from Hive aggregation results.
+- Display live metrics, offline analysis, business opportunities, model
+  evaluation and query tools in a seven-page web application.
 - Preserve explorer filters, sorting and pagination in the page URL.
 - Show session feature values and reconstructed event paths in a drill-down drawer.
 - Segment users into four RFM groups with Spark KMeans.
@@ -34,7 +37,7 @@ Taobao CSV
     v
 HDFS + Hive
     |
-    +-- Offline SQL ----------------> Flask analytics pages
+    +-- Offline SQL ----------------> Flask analytics and business pages
     |
     +-- Session features --> Spark ML --> GBT model
     |
@@ -79,6 +82,9 @@ Spark Structured Streaming --> metrics.json / scores.json --> Flask
 ├── scripts/
 │   ├── load_hive.sh
 │   ├── offline_analysis.sh
+│   ├── business_analysis.sh
+│   ├── business_analysis.sql
+│   ├── build_business_insights.py
 │   ├── build_session_dataset.sh
 │   ├── run_ml.sh
 │   ├── build_session_details.py
@@ -115,6 +121,7 @@ The scripts use these optional environment variables:
 | `RT_DIR` | `rt/` relative to the dashboard application |
 | `OFFLINE_DIR` | `output/` relative to the project root |
 | `ML_DIR` | `ml/` relative to the project root |
+| `BUSINESS_INSIGHTS_FILE` | `output/business_insights.json` |
 | `TAOBAO_CSV` | `data/clean.csv` relative to the project root |
 | `TAOBAO_STREAM_DIR` | `rt/stream-input` relative to the project root |
 | `HBASE_REST_URL` | `http://localhost:8086` |
@@ -165,6 +172,7 @@ bash scripts/run_rfm.sh
 | `/` | Data overview |
 | `/realtime` | Real-time batch metrics and user scores |
 | `/offline` | Funnel, hourly, weekday and category analysis |
+| `/business` | Category opportunities, repurchase intervals and focus users |
 | `/models` | Model comparison, confusion matrix and feature importance |
 | `/explorer` | Session and category filtering, sorting, pagination and CSV export |
 | `/system` | Pipeline architecture and artifact status |
@@ -174,6 +182,7 @@ JSON endpoints:
 ```text
 /api/realtime
 /api/offline
+/api/business
 /api/model
 /api/explorer
 /api/session/<user_id>/<session_no>
@@ -251,3 +260,30 @@ copy of Frequency.
 | Churn-risk users | 3,341 | 6.76% | 2.90 days | 1.22 | 1.18 |
 
 Silhouette score: `0.6032`.
+
+## Business Results
+
+The business page uses Hive tables built from the same date-partitioned event
+data. It adds three simple outputs:
+
+- A category matrix with browsing users, purchase-user conversion and purchase
+  user count. The matrix uses median values as reference lines.
+- Repurchase intervals based on distinct purchase dates. A user with purchases
+  on two or more dates is counted as a repeat buyer.
+- A 40-user focus list combining RFM segments with activity, purchase days,
+  purchased item counts and the main purchased category.
+
+Measured results from the current sample:
+
+| Metric | Result |
+| --- | ---: |
+| Purchase users | 33,620 |
+| Repeat buyers | 18,502 |
+| Repeat-purchase rate | 55.03% |
+| Average repurchase interval | 2.75 days |
+| Categories in the matrix | 120 |
+| High-browsing, below-median conversion categories | 37 |
+
+The focus list contains objective data reasons such as purchase days,
+purchased items and last active date. It does not claim that a particular
+message or promotion will cause a future purchase.

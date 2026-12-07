@@ -1,0 +1,336 @@
+{% extends "base.html" %}
+
+{% block title %}业务机会 · 淘宝用户行为分析{% endblock %}
+{% block page_title %}业务机会{% endblock %}
+{% block page_description %}从品类购买转化和用户复购记录中整理出可查看、可核对的结果。品类矩阵使用购买用户数除以浏览用户数；复购按不同购买日期计算。{% endblock %}
+{% block actions %}
+  <span class="range-tag" id="business-generated">等待离线统计</span>
+{% endblock %}
+
+{% block content %}
+<section class="page-section">
+  <div class="metric-ledger">
+    <div><span>购买用户</span><strong id="business-buyers">--</strong><small>至少发生过一次购买</small></div>
+    <div><span>再次购买用户</span><strong id="business-repeat">--</strong><small>在两个或以上日期购买</small></div>
+    <div><span>复购率</span><strong id="business-repeat-rate">--</strong><small>再次购买用户 ÷ 购买用户</small></div>
+    <div><span>平均复购间隔</span><strong id="business-interval">--</strong><small>按用户购买日计算的平均值</small></div>
+  </div>
+</section>
+
+<section class="page-section">
+  <div class="section-heading">
+    <div>
+      <h2>品类机会矩阵</h2>
+      <p id="category-matrix-note">横轴为浏览用户数，纵轴为购买用户转化率，气泡大小为购买用户数。</p>
+    </div>
+    <span class="section-note" id="category-matrix-count">--</span>
+  </div>
+  <div class="grid-12">
+    <article class="col-8 data-surface">
+      <div class="matrix-legend" aria-label="矩阵颜色说明">
+        <span><i class="quadrant-buy"></i>高浏览高转化</span>
+        <span><i class="quadrant-cart"></i>高浏览低转化</span>
+        <span><i class="quadrant-fav"></i>低浏览高转化</span>
+        <span><i class="quadrant-pv"></i>低浏览低转化</span>
+      </div>
+      <div class="chart chart-xl" id="categoryOpportunity" role="img" aria-label="品类浏览用户与购买用户转化率机会矩阵"></div>
+    </article>
+    <aside class="col-4 data-surface">
+      <div class="window-summary-header">
+        <strong>浏览多、转化低的品类</strong>
+        <span class="section-note">按浏览量与差距排序</span>
+      </div>
+      <div class="opportunity-list" id="opportunity-list">
+        <div class="empty-state">正在读取品类结果</div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="page-section">
+  <div class="section-heading">
+    <h2>再次购买间隔</h2>
+    <p>只统计在多个日期发生购买的用户。间隔越短，说明用户在观察期内再次购买越集中。</p>
+  </div>
+  <div class="grid-12">
+    <article class="col-5 data-surface">
+      <div class="chart chart-md" id="repurchaseChart" role="img" aria-label="用户再次购买间隔分布"></div>
+    </article>
+    <article class="col-7 data-surface">
+      <div class="window-summary-header">
+        <strong>复购结构</strong>
+        <span class="section-note" id="repurchase-total">--</span>
+      </div>
+      <table class="definition-table">
+        <thead><tr><th>平均间隔</th><th class="numeric">用户数</th><th class="numeric">占复购用户</th></tr></thead>
+        <tbody id="repurchase-table">
+          <tr><td colspan="3" class="empty-cell">正在读取复购结果</td></tr>
+        </tbody>
+      </table>
+    </article>
+  </div>
+</section>
+
+<section class="page-section">
+  <div class="section-heading">
+    <div>
+      <h2>重点用户清单</h2>
+      <p>按现有 RFM 客群选取高价值、活跃、流失风险和潜力用户，每行都列出纳入清单的数据依据。</p>
+    </div>
+    <div class="chart-tools">
+      <select id="focus-segment" aria-label="选择用户客群">
+        <option value="all">全部客群</option>
+        <option value="高价值用户">高价值用户</option>
+        <option value="活跃用户">活跃用户</option>
+        <option value="流失风险用户">流失风险用户</option>
+        <option value="潜力用户">潜力用户</option>
+      </select>
+    </div>
+  </div>
+  <div class="data-surface">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr><th>用户 ID</th><th>客群</th><th>数据依据</th><th class="numeric">最近活跃</th><th class="numeric">购买日</th><th class="numeric">购买次数</th><th class="numeric">购买商品数</th><th class="numeric">主要购买品类</th></tr>
+        </thead>
+        <tbody id="focus-users"><tr><td colspan="8" class="empty-cell">正在读取用户清单</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="page-section">
+  <div class="section-heading">
+    <h2>口径说明</h2>
+  </div>
+  <div class="data-surface">
+    <table class="definition-table">
+      <thead><tr><th>指标</th><th>计算方式</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr><td>品类购买转化率</td><td><code>buy_users / pv_users</code></td><td>比较不同品类把浏览用户转为购买用户的比例</td></tr>
+        <tr><td>再次购买用户</td><td><code>count(distinct purchase_date) ≥ 2</code></td><td>排除同一天多次购买记录造成的重复计算</td></tr>
+        <tr><td>平均复购间隔</td><td><code>购买日跨度 / (购买日数 - 1)</code></td><td>描述用户首次到末次购买日之间的平均间隔</td></tr>
+        <tr><td>重点用户</td><td><code>RFM segment + activity</code></td><td>按客群给出用户名单及对应的数据事实</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const matrixChart = App.createChart('categoryOpportunity');
+    const repurchaseChart = App.createChart('repurchaseChart');
+    let businessData = null;
+    let categoryRows = [];
+    let opportunityRows = [];
+
+    function categoryUrl(categoryId) {
+      return `/explorer?dataset=categories&category=${encodeURIComponent(categoryId)}`;
+    }
+
+    function renderSummary(data) {
+      const repurchase = data.repurchase || {};
+      document.getElementById('business-generated').textContent =
+        `离线统计 ${data.generated_at || '--'}`;
+      document.getElementById('business-buyers').textContent =
+        App.number(repurchase.buyer_users);
+      document.getElementById('business-repeat').textContent =
+        App.number(repurchase.repeat_buyers);
+      document.getElementById('business-repeat-rate').textContent =
+        App.percent(repurchase.repeat_rate);
+      document.getElementById('business-interval').textContent =
+        repurchase.average_interval_days === null
+          ? '--'
+          : `${Number(repurchase.average_interval_days).toFixed(1)} 天`;
+    }
+
+    function quadrant(row, medianUsers, medianConversion) {
+      if (row.pv_users >= medianUsers && row.user_conversion >= medianConversion) {
+        return ['高浏览高转化', App.palette.buy];
+      }
+      if (row.pv_users >= medianUsers) {
+        return ['高浏览低转化', App.palette.cart];
+      }
+      if (row.user_conversion >= medianConversion) {
+        return ['低浏览高转化', App.palette.fav];
+      }
+      return ['低浏览低转化', App.palette.pv];
+    }
+
+    function renderMatrix(categoryData) {
+      const medianUsers = Number(categoryData.median_pv_users);
+      const medianConversion = Number(categoryData.median_conversion);
+      categoryRows = categoryData.rows || [];
+      opportunityRows = (categoryData.opportunities || []).slice(0, 5);
+      document.getElementById('category-matrix-count').textContent =
+        `${App.number(categoryRows.length)} 个品类 · 机会品类 ${App.number(categoryData.opportunity_count)} 个`;
+      document.getElementById('category-matrix-note').textContent =
+        `横轴为浏览用户数，纵轴为购买用户转化率。分界值为浏览用户 ${App.number(medianUsers)}、转化率 ${App.percent(medianConversion)}。`;
+
+      const points = categoryRows.map(row => {
+        const [label, color] = quadrant(row, medianUsers, medianConversion);
+        return {
+          value: [row.pv_users, row.user_conversion, row.buy_users],
+          category_id: row.category_id,
+          buy_users: row.buy_users,
+          repeat_buyers: row.repeat_buyers,
+          label,
+          itemStyle: { color, opacity: .78 }
+        };
+      });
+      matrixChart.setOption({
+        animation: false,
+        grid: { left: 68, right: 28, top: 34, bottom: 50 },
+        tooltip: {
+          trigger: 'item',
+          borderWidth: 1,
+          borderColor: App.palette.rule,
+          formatter: params => {
+            const row = params.data;
+            return `品类 ${row.category_id}<br>浏览用户 ${App.number(row.value[0])}<br>购买用户 ${App.number(row.buy_users)}<br>购买转化率 ${App.percent(row.value[1])}<br>${row.label}`;
+          }
+        },
+        xAxis: {
+          type: 'log',
+          name: '浏览用户数',
+          nameLocation: 'middle',
+          nameGap: 32,
+          nameTextStyle: { color: App.palette.muted, fontSize: 10 },
+          axisLabel: { color: App.palette.muted, fontSize: 10 },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        yAxis: {
+          type: 'value',
+          name: '购买用户转化率',
+          nameTextStyle: { color: App.palette.muted, fontSize: 10 },
+          axisLabel: {
+            color: App.palette.muted,
+            fontSize: 10,
+            formatter: value => `${(value * 100).toFixed(0)}%`
+          },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        series: [{
+          type: 'scatter',
+          data: points,
+          symbolSize: value => Math.max(8, Math.min(38, 6 + Math.sqrt(value[2]))),
+          emphasis: { focus: 'self', label: { show: false } },
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            lineStyle: { color: App.palette.ruleStrong, width: 1, type: 'dashed' },
+            label: { color: App.palette.muted, fontSize: 9 },
+            data: [
+              { xAxis: medianUsers, label: { formatter: '浏览中位数' } },
+              { yAxis: medianConversion, label: { formatter: '转化中位数' } }
+            ]
+          }
+        }]
+      });
+      matrixChart.off('click');
+      matrixChart.on('click', params => {
+        if (params.data?.category_id) {
+          window.location.href = categoryUrl(params.data.category_id);
+        }
+      });
+    }
+
+    function renderOpportunities() {
+      const list = document.getElementById('opportunity-list');
+      list.innerHTML = opportunityRows.map(row => `
+        <button class="opportunity-item" type="button" data-category-id="${row.category_id}">
+          <span>品类 ${row.category_id}</span>
+          <strong>${App.number(row.pv_users)} 浏览用户</strong>
+          <small>购买转化 ${App.percent(row.user_conversion)} · 购买用户 ${App.number(row.buy_users)}</small>
+          <b>${App.number(row.repeat_buyers)} 人复购</b>
+        </button>
+      `).join('') || '<div class="empty-state">暂无符合条件的品类</div>';
+      document.querySelectorAll('.opportunity-item').forEach(item => {
+        item.addEventListener('click', () => {
+          window.location.href = categoryUrl(item.dataset.categoryId);
+        });
+      });
+    }
+
+    function renderRepurchase(data) {
+      const buckets = data.buckets || [];
+      const total = data.repeat_buyers || 0;
+      document.getElementById('repurchase-total').textContent =
+        `${App.number(total)} 名复购用户`;
+      document.getElementById('repurchase-table').innerHTML = buckets.map(row => `
+        <tr>
+          <td>${row.name}</td>
+          <td class="numeric">${App.number(row.users)}</td>
+          <td class="numeric">${App.percent(row.users / Math.max(total, 1))}</td>
+        </tr>
+      `).join('');
+      repurchaseChart.setOption({
+        animation: false,
+        grid: { left: 62, right: 24, top: 24, bottom: 34 },
+        tooltip: { trigger: 'axis', borderWidth: 1, borderColor: App.palette.rule },
+        xAxis: {
+          type: 'category',
+          data: buckets.map(row => row.name),
+          axisLabel: { color: App.palette.text, fontSize: 10 },
+          axisLine: { lineStyle: { color: App.palette.rule } },
+          axisTick: { show: false }
+        },
+        yAxis: {
+          type: 'value',
+          name: '用户数',
+          nameTextStyle: { color: App.palette.muted, fontSize: 10 },
+          axisLabel: { color: App.palette.muted, fontSize: 10 },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        series: [{
+          type: 'bar',
+          barWidth: '46%',
+          data: buckets.map(row => row.users),
+          itemStyle: { color: App.palette.buy }
+        }]
+      });
+    }
+
+    function renderFocusUsers(segment = 'all') {
+      const rows = (businessData.focus_users || [])
+        .filter(row => segment === 'all' || row.segment === segment);
+      document.getElementById('focus-users').innerHTML = rows.map(row => `
+        <tr>
+          <td class="id">${App.escape(row.user_id)}</td>
+          <td><span class="range-tag">${App.escape(row.segment)}</span></td>
+          <td>${App.escape(row.focus_reason)}</td>
+          <td class="numeric">${App.escape(row.last_active_date || '--')}</td>
+          <td class="numeric">${App.number(row.buy_days)}</td>
+          <td class="numeric">${App.number(row.frequency)}</td>
+          <td class="numeric">${App.number(row.buy_item_cnt)}</td>
+          <td class="numeric">${row.top_category_id ? App.escape(row.top_category_id) : '—'}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="8" class="empty-cell">当前客群没有用户</td></tr>';
+    }
+
+    async function load() {
+      try {
+        businessData = await App.getJson('/api/business');
+        renderSummary(businessData);
+        renderMatrix(businessData.categories || {});
+        renderOpportunities();
+        renderRepurchase(businessData.repurchase || {});
+        renderFocusUsers();
+      } catch (error) {
+        App.showError(error.message);
+      }
+    }
+
+    document.getElementById('focus-segment').addEventListener('change', event => {
+      renderFocusUsers(event.target.value);
+    });
+    load();
+    window.addEventListener('resize', () => {
+      matrixChart?.resize();
+      repurchaseChart?.resize();
+    });
+  })();
+</script>
+{% endblock %}

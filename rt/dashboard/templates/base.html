@@ -24,6 +24,7 @@
         <a class="{% if active_path == '/' %}is-active{% endif %}" href="/">数据总览</a>
         <a class="{% if active_path == '/realtime' %}is-active{% endif %}" href="/realtime">实时数据</a>
         <a class="{% if active_path == '/offline' %}is-active{% endif %}" href="/offline">行为分析</a>
+        <a class="{% if active_path == '/business' %}is-active{% endif %}" href="/business">业务机会</a>
         <a class="{% if active_path == '/models' %}is-active{% endif %}" href="/models">转化模型</a>
         <a class="{% if active_path == '/explorer' %}is-active{% endif %}" href="/explorer">数据查询</a>
         <a class="{% if active_path == '/system' %}is-active{% endif %}" href="/system">系统信息</a>
@@ -82,7 +83,7 @@
 
     <footer class="site-footer">
       <span>数据源：Taobao UserBehavior · Kaggle</span>
-      <span>应用版本 v1.1.0 · 提交 {{ git_rev }}</span>
+      <span>应用版本 v1.2.0 · 提交 {{ git_rev }}</span>
     </footer>
   </main>
 

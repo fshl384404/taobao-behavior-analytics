@@ -43,6 +43,9 @@ public class RfmSegmentation {
                 ? args[1]
                 : Paths.get(System.getProperty("user.dir"), "output", "rfm_segments.json").toString();
         String modelPath = args.length > 2 ? args[2] : hdfsRoot + "/models/kmeans-rfm";
+        String usersOutputFile = args.length > 3
+                ? args[3]
+                : Paths.get(System.getProperty("user.dir"), "output", "rfm_users.tsv").toString();
 
         SparkSession spark = SparkSession.builder()
                 .appName("TaobaoRfmSegmentation")
@@ -137,6 +140,10 @@ public class RfmSegmentation {
                     .collectAsList();
             sampleRows.addAll(sample);
         }
+        List<Row> allUserRows = predicted
+                .select("user_id", "recency_days", "frequency", "monetary", "cluster_id")
+                .orderBy(desc("frequency"), asc("recency_days"), asc("user_id"))
+                .collectAsList();
 
         String json = toJson(
                 totalUsers,
@@ -146,6 +153,7 @@ public class RfmSegmentation {
                 segmentNames
         );
         writeFile(Paths.get(outputFile), json);
+        writeUserTsv(Paths.get(usersOutputFile), allUserRows, segmentNames);
         model.write().overwrite().save(modelPath);
 
         System.out.printf(
@@ -168,6 +176,7 @@ public class RfmSegmentation {
         }
         System.out.println("model=" + modelPath);
         System.out.println("output=" + outputFile);
+        System.out.println("users_output=" + usersOutputFile);
         spark.stop();
     }
 
@@ -256,6 +265,25 @@ public class RfmSegmentation {
 
     private static String number(double value) {
         return String.format(Locale.ROOT, "%.4f", value);
+    }
+
+    private static void writeUserTsv(
+            Path path,
+            List<Row> rows,
+            Map<Integer, String> segmentNames
+    ) throws IOException {
+        StringBuilder tsv = new StringBuilder(3 * 1024 * 1024);
+        tsv.append("user_id\trecency_days\tfrequency\tmonetary\tcluster_id\tsegment\n");
+        for (Row row : rows) {
+            int clusterId = row.getInt(4);
+            tsv.append(row.getLong(0)).append('\t')
+                    .append(number(row.getDouble(1))).append('\t')
+                    .append(row.getLong(2)).append('\t')
+                    .append(row.getLong(3)).append('\t')
+                    .append(clusterId).append('\t')
+                    .append(segmentNames.get(clusterId)).append('\n');
+        }
+        writeFile(path, tsv.toString());
     }
 
     private static void writeFile(Path path, String content) throws IOException {
