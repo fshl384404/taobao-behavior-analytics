@@ -1,0 +1,24 @@
+# Runtime data and generated artifacts
+data/
+output/
+ml/classes/
+ml/output/
+ml/*.jar
+rt/classes/
+rt/*.jar
+rt/*.log
+rt/metrics.json
+rt/scores.json
+
+# Python and editor caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.idea/
+.vscode/
+.DS_Store
+
+# Temporary files
+*.tmp
+*.swp
+*~
