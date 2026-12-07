@@ -10,7 +10,7 @@ end-to-end offline and streaming analytics workflow.
 - Build a date-partitioned Parquet table for analytical queries.
 - Calculate conversion funnel, hourly activity, weekday activity and category performance.
 - Train Logistic Regression and Gradient-Boosted Tree classifiers on session features.
-- Score real-time sessions with the trained GBT model.
+- Score current streaming micro-batch user aggregates with the trained GBT model.
 - Display live metrics, offline analysis and model evaluation in a five-page web application.
 
 ## Architecture
@@ -24,11 +24,13 @@ HDFS + Hive
     +-- Offline SQL ----------------> Flask analytics pages
     |
     +-- Session features --> Spark ML --> GBT model
-                                       |
-Socket event stream --> Spark Streaming -+
-                                       |
-                                       +-- metrics.json / scores.json --> Flask
-                                       +-- HBase profile tables
+    |
+    +-- Optional batch export ------> HBase profile tables
+
+Socket event stream
+    |
+    v
+Spark Structured Streaming --> metrics.json / scores.json --> Flask
 ```
 
 ## Technology Stack
@@ -39,7 +41,7 @@ Socket event stream --> Spark Streaming -+
 | Hadoop | 3.3.6 | HDFS and YARN |
 | Hive | 3.1.3 | Offline analytical tables |
 | Spark | 3.4.4 | Feature generation, ML and Structured Streaming |
-| HBase | 2.5.15 | User profiles and session scores |
+| HBase | 2.5.15 | Optional batch profile and session-score storage |
 | Python | 3 | Data generation and Flask application |
 | ECharts | Local bundle | Browser charts |
 
@@ -130,7 +132,7 @@ bash scripts/run_ml.sh
 | Route | Page |
 | --- | --- |
 | `/` | Data overview |
-| `/realtime` | Real-time batch metrics and session scores |
+| `/realtime` | Real-time batch metrics and user scores |
 | `/offline` | Funnel, hourly, weekday and category analysis |
 | `/models` | Model comparison, confusion matrix and feature importance |
 | `/system` | Pipeline architecture and artifact status |
