@@ -1,101 +1,72 @@
 {% extends "base.html" %}
 
-{% block title %}离线分析 · 淘宝用户行为分析平台{% endblock %}
-{% block breadcrumb %}离线分析{% endblock %}
-{% block eyebrow %}HIVE / 15-DAY BEHAVIOR SNAPSHOT{% endblock %}
-{% block page_title %}看清行为结构{% endblock %}
-{% block page_description %}用全量抽样回答“用户在哪流失、何时活跃、什么品类更值得投入”。{% endblock %}
+{% block title %}行为分析 · 淘宝用户行为分析{% endblock %}
+{% block page_title %}行为分析{% endblock %}
+{% block page_description %}基于 Hive 日分区 Parquet 表统计用户转化、24 小时分布、星期分布和品类表现。{% endblock %}
 {% block actions %}
-  <a class="button button-quiet" href="/models">继续看模型 →</a>
+  <span class="range-tag">15 个日分区</span>
 {% endblock %}
 
 {% block content %}
-<section class="snapshot-strip">
-  <div>
-    <span>分析样本</span>
-    <strong>4,969,339</strong>
-    <small>条行为事件</small>
+<section class="page-section">
+  <div class="section-heading">
+    <h2>用户转化漏斗</h2>
+    <p>按用户去重；阶段转化率以前一阶段用户数为分母。</p>
   </div>
-  <div>
-    <span>覆盖用户</span>
-    <strong>49,396</strong>
-    <small>独立用户</small>
-  </div>
-  <div>
-    <span>时间范围</span>
-    <strong>15 天</strong>
-    <small>2017-11-20 至 12-04</small>
-  </div>
-  <div>
-    <span>分析层</span>
-    <strong>Hive</strong>
-    <small>Parquet 日分区</small>
+  <div class="grid-12">
+    <article class="col-7 data-surface">
+      <div class="chart chart-lg" id="funnelChart" role="img" aria-label="用户行为漏斗图"></div>
+    </article>
+    <article class="col-5 data-surface">
+      <div class="window-summary-header">
+        <strong>漏斗数据</strong>
+        <span class="section-note">49,396 名用户</span>
+      </div>
+      <table class="definition-table">
+        <thead><tr><th>阶段</th><th>用户数</th><th>阶段转化率</th></tr></thead>
+        <tbody id="funnel-table"><tr><td colspan="3" class="empty-cell">正在读取 Hive 结果</td></tr></tbody>
+      </table>
+    </article>
   </div>
 </section>
 
-<section class="content-grid offline-main">
-  <article class="panel span-5">
-    <div class="panel-heading">
-      <div>
-        <p class="eyebrow">CONVERSION FUNNEL</p>
-        <h2>用户行为漏斗</h2>
-      </div>
-      <span class="panel-note">按用户去重</span>
-    </div>
-    <div class="chart chart-lg" id="offlineFunnel" role="img" aria-label="用户行为漏斗图"></div>
-  </article>
-
-  <article class="panel span-7">
-    <div class="panel-heading">
-      <div>
-        <p class="eyebrow">24-HOUR RHYTHM</p>
-        <h2>全天行为节奏</h2>
-      </div>
-      <div class="chart-legend">
-        <span><i class="legend-dot orange"></i>浏览</span>
-        <span><i class="legend-dot teal"></i>购买</span>
-      </div>
-    </div>
-    <div class="chart chart-lg" id="hourlyChart" role="img" aria-label="全天浏览量及购买量趋势"></div>
-  </article>
-</section>
-
-<section class="content-grid offline-secondary">
-  <article class="panel span-4">
-    <div class="panel-heading">
-      <div>
-        <p class="eyebrow">WEEKDAY</p>
-        <h2>一周购买量</h2>
-      </div>
-    </div>
-    <div class="chart chart-md" id="weekdayChart" role="img" aria-label="一周购买量柱状图"></div>
-  </article>
-
-  <article class="panel span-8">
-    <div class="panel-heading">
-      <div>
-        <p class="eyebrow">CATEGORY PERFORMANCE</p>
-        <h2>品类购买量 Top 10</h2>
-      </div>
-      <span class="panel-note">按购买事件排序</span>
-    </div>
-    <div class="chart chart-md" id="categoryChart" role="img" aria-label="品类购买量排行图"></div>
-  </article>
-</section>
-
-<section class="panel category-table-panel">
-  <div class="panel-heading table-heading">
-    <div>
-      <p class="eyebrow">DETAIL TABLE</p>
-      <h2>品类转化明细</h2>
-    </div>
-    <span class="panel-note">PV / Buy / 购买转化</span>
+<section class="page-section">
+  <div class="section-heading">
+    <h2 id="hourly-title">24 小时事件分布</h2>
+    <p id="hourly-note">当前行为类型：浏览。可在页面上方切换行为类型。</p>
   </div>
-  <div class="table-wrap">
-    <table class="data-table">
-      <thead><tr><th>排名</th><th>品类 ID</th><th>浏览量</th><th>购买量</th><th>浏览用户</th><th>购买转化</th></tr></thead>
-      <tbody id="category-body"><tr><td colspan="6"><div class="empty-state">正在加载 Hive 结果…</div></td></tr></tbody>
-    </table>
+  <div class="data-surface">
+    <div class="chart chart-lg" id="hourlyChart" role="img" aria-label="二十四小时事件分布图"></div>
+  </div>
+</section>
+
+<section class="page-section">
+  <div class="section-heading">
+    <h2>星期与品类</h2>
+    <p>星期图使用购买事件数；品类图按购买事件数排序。</p>
+  </div>
+  <div class="grid-12">
+    <article class="col-4 data-surface">
+      <div class="chart chart-md" id="weekdayChart" role="img" aria-label="一周购买事件分布"></div>
+    </article>
+    <article class="col-8 data-surface">
+      <div class="chart chart-md" id="categoryChart" role="img" aria-label="品类购买量前十名"></div>
+    </article>
+  </div>
+</section>
+
+<section class="page-section">
+  <div class="section-heading">
+    <h2>品类转化明细</h2>
+    <p>购买转化率为购买事件数除以浏览事件数。</p>
+  </div>
+  <div class="data-surface">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th>排名</th><th>品类 ID</th><th>浏览事件</th><th>购买事件</th><th>浏览用户</th><th>购买用户</th><th>购买转化率</th></tr></thead>
+        <tbody id="category-table"><tr><td colspan="7" class="empty-cell">正在读取品类结果</td></tr></tbody>
+      </table>
+    </div>
   </div>
 </section>
 {% endblock %}
@@ -103,91 +74,162 @@
 {% block scripts %}
 <script>
   (() => {
-    const funnelChart = App.createChart('offlineFunnel');
+    const funnelChart = App.createChart('funnelChart');
     const hourlyChart = App.createChart('hourlyChart');
     const weekdayChart = App.createChart('weekdayChart');
     const categoryChart = App.createChart('categoryChart');
+    let offlineData = null;
 
-    function render(data) {
-      const funnel = data.funnel[0].map(Number);
-      const [total, pv, intent, buy] = funnel;
+    function renderFunnel(rows) {
+      if (!rows?.length) return;
+      const [total, pv, intent, buy] = rows[0].map(Number);
       funnelChart.setOption({
-        tooltip: { trigger: 'item', formatter: params => `${params.name}<br>${App.number(params.value)} 人（${params.percent}%）` },
+        animation: false,
+        tooltip: { trigger: 'item', borderWidth: 1, borderColor: App.palette.rule, formatter: params => `${params.name}<br>${App.number(params.value)} 人` },
         series: [{
           type: 'funnel',
-          left: '8%', right: '8%', top: 18, bottom: 18,
-          minSize: '28%', maxSize: '100%', gap: 4,
-          label: { color: App.colors.text, formatter: params => `${params.name}\n${App.percent(params.value / total)}` },
-          itemStyle: { borderWidth: 0, borderRadius: 4 },
+          left: '7%', right: '7%', top: 18, bottom: 18,
+          minSize: '28%', maxSize: '100%', gap: 3,
+          label: { position: 'inside', color: '#fff', fontSize: 11, formatter: params => `${params.name}  ${App.number(params.value)}` },
+          itemStyle: { borderWidth: 0 },
           data: [
-            { name: '全部用户', value: total, itemStyle: { color: App.colors.ink } },
-            { name: '浏览用户', value: pv, itemStyle: { color: App.colors.blue } },
-            { name: '加购 / 收藏', value: intent, itemStyle: { color: App.colors.orange } },
-            { name: '购买用户', value: buy, itemStyle: { color: App.colors.teal } }
+            { name: '全部用户', value: total, itemStyle: { color: App.palette.ink } },
+            { name: '浏览用户', value: pv, itemStyle: { color: App.palette.pv } },
+            { name: '加购或收藏', value: intent, itemStyle: { color: App.palette.cart } },
+            { name: '购买用户', value: buy, itemStyle: { color: App.palette.buy } }
           ]
         }]
       });
+      const stages = [
+        ['全部用户', total, null],
+        ['浏览用户', pv, pv / total],
+        ['加购或收藏用户', intent, intent / pv],
+        ['购买用户', buy, buy / intent]
+      ];
+      document.getElementById('funnel-table').innerHTML = stages.map(([name, value, rate]) => `
+        <tr><td>${name}</td><td class="numeric">${App.number(value)}</td><td class="numeric">${rate === null ? '—' : App.percent(rate)}</td></tr>
+      `).join('');
+    }
 
-      const hourly = data.hourly.map(row => row.map(Number));
+    function renderHourly(type = App.selectedBehavior) {
+      if (!offlineData?.hourly) return;
+      const labels = { pv: '浏览', fav: '收藏', cart: '加购', buy: '购买' };
+      const colors = { pv: App.palette.pv, fav: App.palette.fav, cart: App.palette.cart, buy: App.palette.buy };
+      const index = App.behaviorIndex(type);
+      const rows = offlineData.hourly.map(row => row.map(Number));
+      document.getElementById('hourly-title').textContent = `24 小时事件分布：${labels[type]}`;
+      document.getElementById('hourly-note').textContent = `当前行为类型：${labels[type]}。横轴为小时，纵轴为该小时事件数。`;
       hourlyChart.setOption({
-        tooltip: { trigger: 'axis' },
-        grid: { left: 52, right: 44, top: 28, bottom: 36 },
-        xAxis: { type: 'category', data: hourly.map(row => `${row[0]}时`), axisLabel: { color: App.colors.muted, interval: 2 }, axisLine: { lineStyle: { color: App.colors.grid } }, axisTick: { show: false } },
-        yAxis: [
-          { type: 'value', name: '浏览', axisLabel: { color: App.colors.muted }, nameTextStyle: { color: App.colors.muted }, splitLine: { lineStyle: { color: App.colors.grid } } },
-          { type: 'value', name: '购买', axisLabel: { color: App.colors.muted }, nameTextStyle: { color: App.colors.muted }, splitLine: { show: false } }
-        ],
-        series: [
-          { name: '浏览', type: 'line', smooth: 0.3, symbol: 'none', data: hourly.map(row => row[1]), lineStyle: { color: App.colors.orange, width: 2 }, areaStyle: { color: 'rgba(225,92,52,.08)' } },
-          { name: '购买', type: 'bar', yAxisIndex: 1, data: hourly.map(row => row[4]), barWidth: '38%', itemStyle: { color: App.colors.teal, borderRadius: [3, 3, 0, 0] } }
-        ]
+        animation: false,
+        grid: { left: 58, right: 24, top: 26, bottom: 36 },
+        tooltip: { trigger: 'axis', borderWidth: 1, borderColor: App.palette.rule },
+        xAxis: {
+          type: 'category', boundaryGap: false, data: rows.map(row => `${row[0]}时`),
+          axisLabel: { color: App.palette.muted, interval: 2, fontSize: 10 },
+          axisLine: { lineStyle: { color: App.palette.rule } }, axisTick: { show: false }
+        },
+        yAxis: {
+          type: 'value',
+          name: '事件数',
+          nameTextStyle: { color: App.palette.muted, fontSize: 10 },
+          axisLabel: { color: App.palette.muted, fontSize: 10 },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        series: [{
+          name: labels[type], type: 'line', smooth: 0.2, symbol: 'circle', symbolSize: 3,
+          data: rows.map(row => row[index]),
+          lineStyle: { color: colors[type], width: 2 },
+          itemStyle: { color: colors[type] },
+          areaStyle: { color: 'rgba(86,117,138,.07)' }
+        }]
       });
+    }
 
-      const weekdayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-      const weekday = data.weekday.map(row => row.map(Number));
+    function renderWeekday(rows) {
+      const names = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      const data = rows.map(row => row.map(Number));
       weekdayChart.setOption({
-        tooltip: { trigger: 'axis' },
-        grid: { left: 44, right: 18, top: 22, bottom: 34 },
-        xAxis: { type: 'category', data: weekday.map(row => weekdayNames[(row[0] - 1 + 7) % 7]), axisLabel: { color: App.colors.text }, axisLine: { lineStyle: { color: App.colors.grid } }, axisTick: { show: false } },
-        yAxis: { type: 'value', axisLabel: { color: App.colors.muted }, splitLine: { lineStyle: { color: App.colors.grid } } },
-        series: [{ type: 'bar', data: weekday.map(row => row[2]), barWidth: '48%', itemStyle: { color: App.colors.blue, borderRadius: [4, 4, 0, 0] } }]
+        animation: false,
+        grid: { left: 52, right: 16, top: 24, bottom: 34 },
+        tooltip: { trigger: 'axis', borderWidth: 1, borderColor: App.palette.rule },
+        xAxis: {
+          type: 'category', data: data.map(row => names[(row[0] - 1 + 7) % 7]),
+          axisLabel: { color: App.palette.text, fontSize: 10 },
+          axisLine: { lineStyle: { color: App.palette.rule } }, axisTick: { show: false }
+        },
+        yAxis: {
+          type: 'value',
+          axisLabel: { color: App.palette.muted, fontSize: 10 },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        series: [{ type: 'bar', data: data.map(row => row[2]), barWidth: '46%', itemStyle: { color: App.palette.buy } }]
       });
+    }
 
-      const categories = data.category.slice(0, 10).map(row => ({
-        id: row[0], pv: Number(row[1]), buy: Number(row[2]), pvUsers: Number(row[3]), buyUsers: Number(row[4])
+    function renderCategories(rows) {
+      const data = rows.slice(0, 10).map(row => ({
+        id: row[0],
+        pv: Number(row[1]),
+        buy: Number(row[2]),
+        pvUsers: Number(row[3]),
+        buyUsers: Number(row[4])
       }));
       categoryChart.setOption({
-        tooltip: { trigger: 'axis' },
-        grid: { left: 100, right: 28, top: 18, bottom: 28 },
-        xAxis: { type: 'value', axisLabel: { color: App.colors.muted }, splitLine: { lineStyle: { color: App.colors.grid } } },
-        yAxis: { type: 'category', inverse: true, data: categories.map(row => `品类 ${row.id}`), axisLabel: { color: App.colors.text, fontSize: 11 }, axisLine: { show: false }, axisTick: { show: false } },
-        series: [{ type: 'bar', data: categories.map(row => row.buy), barWidth: 12, itemStyle: { color: App.colors.teal, borderRadius: [0, 5, 5, 0] }, label: { show: true, position: 'right', color: App.colors.muted, fontSize: 10 } }]
+        animation: false,
+        grid: { left: 105, right: 34, top: 18, bottom: 28 },
+        tooltip: { trigger: 'axis', borderWidth: 1, borderColor: App.palette.rule },
+        xAxis: {
+          type: 'value',
+          axisLabel: { color: App.palette.muted, fontSize: 10 },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        yAxis: {
+          type: 'category', inverse: true,
+          data: data.map(row => `品类 ${row.id}`),
+          axisLabel: { color: App.palette.text, fontSize: 10 },
+          axisLine: { show: false }, axisTick: { show: false }
+        },
+        series: [{
+          type: 'bar', barWidth: 11,
+          data: data.map(row => row.buy),
+          itemStyle: { color: App.palette.buy },
+          label: { show: true, position: 'right', color: App.palette.muted, fontSize: 9 }
+        }]
       });
-
-      document.getElementById('category-body').innerHTML = categories.map((row, index) => `
+      document.getElementById('category-table').innerHTML = data.map((row, index) => `
         <tr>
-          <td><span class="table-rank">${String(index + 1).padStart(2, '0')}</span></td>
-          <td><strong class="mono">${row.id}</strong></td>
-          <td>${App.compact(row.pv)}</td>
-          <td>${App.compact(row.buy)}</td>
-          <td>${App.number(row.pvUsers)}</td>
-          <td><span class="conversion-value">${App.percent(row.buy / Math.max(row.pv, 1))}</span></td>
-        </tr>`).join('');
+          <td class="numeric">${String(index + 1).padStart(2, '0')}</td>
+          <td class="id">${App.escape(row.id)}</td>
+          <td class="numeric">${App.number(row.pv)}</td>
+          <td class="numeric">${App.number(row.buy)}</td>
+          <td class="numeric">${App.number(row.pvUsers)}</td>
+          <td class="numeric">${App.number(row.buyUsers)}</td>
+          <td class="numeric">${App.percent(row.buy / Math.max(row.pv, 1))}</td>
+        </tr>
+      `).join('');
     }
 
     async function load() {
       try {
-        const data = await App.getJson('/api/offline');
-        if (!data.funnel?.length) throw new Error('离线结果为空，请先运行 Hive 分析。');
-        App.setServiceStatus(true, 'Hive 结果已加载');
-        render(data);
+        offlineData = await App.getJson('/api/offline');
+        if (!offlineData.funnel?.length) throw new Error('Hive 分析结果为空');
+        renderFunnel(offlineData.funnel);
+        renderHourly();
+        renderWeekday(offlineData.weekday);
+        renderCategories(offlineData.category);
       } catch (error) {
         App.showError(error.message);
       }
     }
 
+    window.addEventListener('behaviorchange', event => renderHourly(event.detail.type));
     load();
-    window.addEventListener('resize', () => { funnelChart.resize(); hourlyChart.resize(); weekdayChart.resize(); categoryChart.resize(); });
+    window.addEventListener('resize', () => {
+      funnelChart?.resize();
+      hourlyChart?.resize();
+      weekdayChart?.resize();
+      categoryChart?.resize();
+    });
   })();
 </script>
 {% endblock %}

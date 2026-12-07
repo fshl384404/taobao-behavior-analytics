@@ -3,97 +3,87 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10212d">
-  <title>{% block title %}淘宝用户行为分析平台{% endblock %}</title>
+  <meta name="theme-color" content="#10181d">
+  <title>{% block title %}淘宝用户行为分析{% endblock %}</title>
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
   <script src="{{ url_for('static', filename='echarts.min.js') }}"></script>
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <a class="brand" href="/" aria-label="返回总览">
-        <span class="brand-mark">淘</span>
-        <span class="brand-copy">
-          <strong>INSIGHT</strong>
-          <small>用户行为分析平台</small>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="返回数据总览">
+        <span class="brand-mark" aria-hidden="true">淘</span>
+        <span class="brand-text">
+          <strong>淘宝用户行为分析</strong>
+          <small>Taobao Behavior Analytics</small>
         </span>
       </a>
 
-      <nav class="main-nav" aria-label="主导航">
-        <a class="nav-link {% if active_path == '/' %}is-active{% endif %}" href="/">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4v9Zm0 7h6v-4H4v4Zm10 0h6v-9h-6v9Zm0-16v4h6V4h-6Z"/></svg>
-          <span>运营总览</span>
-        </a>
-        <a class="nav-link {% if active_path == '/realtime' %}is-active{% endif %}" href="/realtime">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3l2-6 4 12 2-6h7"/></svg>
-          <span>实时监控</span>
-        </a>
-        <a class="nav-link {% if active_path == '/offline' %}is-active{% endif %}" href="/offline">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9m7 10V5m7 14v-6"/></svg>
-          <span>离线分析</span>
-        </a>
-        <a class="nav-link {% if active_path == '/models' %}is-active{% endif %}" href="/models">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"/><circle cx="12" cy="12" r="3"/></svg>
-          <span>模型评估</span>
-        </a>
-        <a class="nav-link {% if active_path == '/system' %}is-active{% endif %}" href="/system">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r="1"/><circle cx="14" cy="12" r="1"/><circle cx="9" cy="18" r="1"/></svg>
-          <span>系统说明</span>
-        </a>
+      <nav class="primary-nav" aria-label="主导航">
+        <a class="{% if active_path == '/' %}is-active{% endif %}" href="/">数据总览</a>
+        <a class="{% if active_path == '/realtime' %}is-active{% endif %}" href="/realtime">实时数据</a>
+        <a class="{% if active_path == '/offline' %}is-active{% endif %}" href="/offline">行为分析</a>
+        <a class="{% if active_path == '/models' %}is-active{% endif %}" href="/models">转化模型</a>
+        <a class="{% if active_path == '/system' %}is-active{% endif %}" href="/system">系统信息</a>
       </nav>
 
-      <div class="sidebar-note">
-        <span class="signal-dot" aria-hidden="true"></span>
-        <div>
-          <strong>演示链路已接入</strong>
-          <small>497 万条抽样事件</small>
-        </div>
+      <div class="header-meta">
+        <span class="connection-state" id="service-status"><i></i><span>读取状态</span></span>
+        <time id="local-clock">--:--:--</time>
       </div>
+    </div>
+  </header>
 
-      <div class="sidebar-footer">
-        <span>大数据课程设计</span>
-        <span>v0.4.0 · {{ git_rev }}</span>
+  <main class="page-shell">
+    <section class="scope-line" aria-label="数据集信息">
+      <div><span>数据范围</span><strong>2017-11-20 至 2017-12-04</strong></div>
+      <div><span>抽样记录</span><strong>4,969,339</strong></div>
+      <div><span>去重用户</span><strong>49,396</strong></div>
+      <div><span>数据更新</span><strong id="global-updated">--:--:--</strong></div>
+    </section>
+
+    <header class="page-heading">
+      <div>
+        <h1>{% block page_title %}数据总览{% endblock %}</h1>
+        <p>{% block page_description %}淘宝用户行为抽样数据。{% endblock %}</p>
       </div>
-    </aside>
+      <div class="page-actions">{% block actions %}{% endblock %}</div>
+    </header>
 
-    <main class="workspace">
-      <header class="topbar">
-        <div class="breadcrumb">
-          <span>TAOBAO / INSIGHT</span>
-          <span class="breadcrumb-separator">/</span>
-          <strong>{% block breadcrumb %}运营总览{% endblock %}</strong>
-        </div>
-        <div class="topbar-meta">
-          <span class="live-chip" id="service-status"><i></i>数据接入中</span>
-          <time id="local-clock" aria-label="当前时间"></time>
-        </div>
-      </header>
-
-      <div class="page">
-        <header class="page-heading">
-          <div class="page-heading-copy">
-            <p class="eyebrow">{% block eyebrow %}OPERATIONS INTELLIGENCE{% endblock %}</p>
-            <h1>{% block page_title %}运营总览{% endblock %}</h1>
-            <p class="page-description">{% block page_description %}从用户行为中识别转化机会。{% endblock %}</p>
-          </div>
-          <div class="page-actions">{% block actions %}{% endblock %}</div>
-        </header>
-
-        <div class="notice-bar is-hidden" id="error-notice" role="alert">
-          <strong>数据读取失败</strong>
-          <span id="error-message">请确认实时作业与 Flask 服务仍在运行。</span>
-        </div>
-
-        {% block content %}{% endblock %}
-
-        <footer class="page-footer">
-          <span>数据源：Taobao UserBehavior · 抽样 4,969,339 条</span>
-          <span>Hive + Spark + HBase · {{ current_year }}</span>
-        </footer>
+    <section class="behavior-band" id="behavior-band" aria-label="行为类型筛选">
+      <div class="behavior-band-title">
+        <strong>行为类型</strong>
+        <span>全量样本事件数</span>
       </div>
-    </main>
-  </div>
+      <div class="behavior-track" role="group" aria-label="选择行为类型">
+        <button class="behavior-segment is-active" type="button" data-behavior="pv" aria-pressed="true">
+          <span>浏览</span><code>PV</code><strong id="tape-pv">--</strong><small id="share-pv">--</small>
+        </button>
+        <button class="behavior-segment" type="button" data-behavior="fav" aria-pressed="false">
+          <span>收藏</span><code>FAV</code><strong id="tape-fav">--</strong><small id="share-fav">--</small>
+        </button>
+        <button class="behavior-segment" type="button" data-behavior="cart" aria-pressed="false">
+          <span>加购</span><code>CART</code><strong id="tape-cart">--</strong><small id="share-cart">--</small>
+        </button>
+        <button class="behavior-segment" type="button" data-behavior="buy" aria-pressed="false">
+          <span>购买</span><code>BUY</code><strong id="tape-buy">--</strong><small id="share-buy">--</small>
+        </button>
+      </div>
+    </section>
+
+    <div class="notice is-hidden" id="error-notice" role="alert">
+      <strong>数据读取失败</strong>
+      <span id="error-message">请检查 Flask 服务和结果文件。</span>
+    </div>
+
+    {% block content %}{% endblock %}
+
+    <footer class="site-footer">
+      <span>数据源：Taobao UserBehavior · Kaggle</span>
+      <span>应用版本 v0.5.0 · 提交 {{ git_rev }}</span>
+    </footer>
+  </main>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
   {% block scripts %}{% endblock %}
