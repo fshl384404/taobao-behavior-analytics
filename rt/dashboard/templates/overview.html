@@ -55,7 +55,7 @@
     <div class="table-scroll">
       <table class="data-table">
         <thead>
-          <tr><th>排名</th><th>用户 ID</th><th>预测购买概率</th><th>概率区间</th><th>批次时间</th></tr>
+          <tr><th class="numeric">排名</th><th>用户 ID</th><th>预测购买概率</th><th>概率区间</th><th class="numeric">批次时间</th></tr>
         </thead>
         <tbody id="overview-sessions">
           <tr><td colspan="5" class="empty-cell">等待模型输出</td></tr>
@@ -77,7 +77,7 @@
         <span class="section-note">去重用户数</span>
       </div>
       <table class="definition-table">
-        <thead><tr><th>阶段</th><th>用户数</th><th>相对上一阶段</th></tr></thead>
+        <thead><tr><th>阶段</th><th class="numeric">用户数</th><th class="numeric">相对上一阶段</th></tr></thead>
         <tbody id="overview-funnel"><tr><td colspan="3" class="empty-cell">正在读取 Hive 结果</td></tr></tbody>
       </table>
     </article>
@@ -87,7 +87,7 @@
         <span class="section-note">购买事件数 / 浏览事件数</span>
       </div>
       <table class="definition-table">
-        <thead><tr><th>品类 ID</th><th>浏览量</th><th>购买量</th><th>购买转化率</th></tr></thead>
+        <thead><tr><th>品类 ID</th><th class="numeric">浏览量</th><th class="numeric">购买量</th><th class="numeric">购买转化率</th></tr></thead>
         <tbody id="overview-categories"><tr><td colspan="4" class="empty-cell">正在读取品类结果</td></tr></tbody>
       </table>
     </article>

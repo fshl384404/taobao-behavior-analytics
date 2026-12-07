@@ -476,9 +476,15 @@ button { cursor: pointer; }
 
 .data-table tr:last-child td { border-bottom: 0; }
 .data-table tbody tr:hover { background: #f8f9f7; }
-.data-table .numeric {
+.data-table .numeric,
+.definition-table .numeric {
   font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.data-table th.numeric,
+.definition-table th.numeric {
   text-align: right;
 }
 .data-table .id {
