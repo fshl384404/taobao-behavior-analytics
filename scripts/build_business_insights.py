@@ -160,10 +160,16 @@ def attach_category_details(category_rows):
                 buyer["user_id"],
             ),
         )[:8]
-        row["related_categories"] = [
-            item for item in rows[:6]
-            if item["shared_buyers"] > 0
-        ]
+        related_categories = []
+        for item in rows:
+            if item["shared_buyers"] <= 0:
+                continue
+            item["recommendation_rate"] = round(
+                item["shared_buyers"] / max(row["buy_users"], 1),
+                6,
+            )
+            related_categories.append(item)
+        row["related_categories"] = related_categories[:6]
 
 
 def build_repurchase():

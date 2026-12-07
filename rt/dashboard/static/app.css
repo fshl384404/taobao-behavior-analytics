@@ -822,18 +822,48 @@ body.drawer-open { overflow: hidden; }
 }
 
 .related-category-button {
-  display: flex;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  min-height: 38px;
+  min-height: 48px;
   text-align: left;
 }
 
-.related-category-button small {
+.related-rank {
+  color: var(--cart);
+  font-family: var(--font-number);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.related-copy strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.related-copy small {
+  display: block;
+  margin-top: 2px;
   color: var(--muted);
   font-size: 9px;
+}
+
+.related-category-button b {
+  color: var(--buy);
+  font-family: var(--font-number);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.recommendation-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.6;
 }
 
 .category-drawer-actions {

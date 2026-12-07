@@ -167,10 +167,11 @@
     </section>
     <section class="drawer-section">
       <div class="drawer-section-heading">
-        <h3>共同购买品类</h3>
-        <span>同时购买两个品类的用户数</span>
+        <h3>相关品类推荐</h3>
+        <span>按共同购买用户排序</span>
       </div>
       <div class="related-category-list" id="related-categories"></div>
+      <p class="recommendation-note">百分比表示共同购买用户占本品类购买用户的比例，用于表示品类关联程度，不代表因果关系。</p>
     </section>
     <div class="drawer-actions category-drawer-actions">
       <a class="button-link" id="open-category-explorer" href="/explorer">在数据查询中查看</a>
@@ -396,9 +397,14 @@
         `).join('');
 
       document.getElementById('related-categories').innerHTML =
-        (row.related_categories || []).map(item => `
+        (row.related_categories || []).slice(0, 3).map((item, index) => `
           <button class="button-link related-category-button" type="button" data-category-id="${item.category_id}">
-            品类 ${item.category_id}<small>${App.number(item.shared_buyers)} 人共同购买</small>
+            <span class="related-rank">${String(index + 1).padStart(2, '0')}</span>
+            <span class="related-copy">
+              <strong>品类 ${item.category_id}</strong>
+              <small>${App.number(item.shared_buyers)} 名购买用户也购买</small>
+            </span>
+            <b>${App.percent(item.recommendation_rate)}</b>
           </button>
         `).join('') || '<span class="section-note">当前样本中没有共同购买品类</span>';
       document.querySelectorAll('.related-category-button').forEach(button => {

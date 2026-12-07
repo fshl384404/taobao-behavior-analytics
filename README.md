@@ -269,7 +269,8 @@ data. It adds three simple outputs:
 - A category matrix with browsing users, purchase-user conversion and purchase
   user count. The matrix uses median values as reference lines.
 - A category detail drawer with browse, favorite, cart and purchase user
-  counts, buyer segments, representative buyers and co-purchased categories.
+  counts, buyer segments, representative buyers and three related-category
+  recommendations ranked by shared buyers.
 - Repurchase intervals based on distinct purchase dates. A user with purchases
   on two or more dates is counted as a repeat buyer.
 - A 40-user focus list combining RFM segments with activity, purchase days,
