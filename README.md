@@ -11,7 +11,7 @@ end-to-end offline and streaming analytics workflow.
 - Calculate conversion funnel, hourly activity, weekday activity and category performance.
 - Train Logistic Regression and Gradient-Boosted Tree classifiers on session features.
 - Score current streaming micro-batch user aggregates with the trained GBT model.
-- Display live metrics, offline analysis and model evaluation in a five-page web application.
+- Display live metrics, offline analysis, model evaluation and query tools in a six-page web application.
 
 ## Architecture
 
@@ -135,6 +135,7 @@ bash scripts/run_ml.sh
 | `/realtime` | Real-time batch metrics and user scores |
 | `/offline` | Funnel, hourly, weekday and category analysis |
 | `/models` | Model comparison, confusion matrix and feature importance |
+| `/explorer` | Session and category filtering, sorting, pagination and CSV export |
 | `/system` | Pipeline architecture and artifact status |
 
 JSON endpoints:
@@ -143,6 +144,7 @@ JSON endpoints:
 /api/realtime
 /api/offline
 /api/model
+/api/explorer
 /api/health
 ```
 

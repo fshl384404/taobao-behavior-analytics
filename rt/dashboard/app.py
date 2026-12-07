@@ -115,6 +115,11 @@ def models_page():
     return render_template("models.html")
 
 
+@app.route("/explorer")
+def explorer_page():
+    return render_template("explorer.html")
+
+
 @app.route("/system")
 def system_page():
     artifacts = [
@@ -154,6 +159,35 @@ def model_summary():
     return jsonify({
         "metrics": load_json(os.path.join(DASHBOARD_DIR, "model_metrics.json")),
         "top_sessions": load_top_sessions(),
+    })
+
+
+@app.route("/api/explorer")
+def explorer_data():
+    categories = []
+    for row in load_tsv("category_top20.tsv"):
+        if len(row) < 5:
+            continue
+        try:
+            pv = int(row[1])
+            buy = int(row[2])
+            categories.append({
+                "category_id": int(row[0]),
+                "pv": pv,
+                "buy": buy,
+                "pv_users": int(row[3]),
+                "buy_users": int(row[4]),
+                "conversion": buy / max(pv, 1),
+            })
+        except ValueError:
+            continue
+    return jsonify({
+        "sessions": load_top_sessions(100),
+        "categories": categories,
+        "updated": {
+            "sessions": file_state(os.path.join(ML_DIR, "output", "top_sessions.csv"))["updated_at"],
+            "categories": file_state(os.path.join(OFFLINE_DIR, "category_top20.tsv"))["updated_at"],
+        },
     })
 
 

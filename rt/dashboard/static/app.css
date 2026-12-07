@@ -548,6 +548,101 @@ button { cursor: pointer; }
 .segmented-control button:last-child { border-right: 0; }
 .segmented-control button.is-active { color: #fff; background: var(--ink); }
 
+.dataset-switch {
+  margin-bottom: 14px;
+  background: transparent;
+}
+
+.dataset-switch button {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+
+.dataset-switch button span {
+  margin-left: 7px;
+  color: var(--muted);
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+.dataset-switch button.is-active span { color: #bdc8c5; }
+
+.query-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 15px 16px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+}
+
+.query-field {
+  display: grid;
+  flex: 0 1 190px;
+  gap: 6px;
+  min-width: 150px;
+}
+
+.query-field.compact { flex-basis: 78px; min-width: 78px; }
+.query-field span { color: var(--muted); font-size: 10px; }
+.query-field input,
+.query-field select {
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  font-size: 11px;
+}
+
+.query-field input::placeholder { color: #9aa3a2; }
+.query-bar > .button-link { margin-left: auto; }
+
+.result-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border-right: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
+  font-size: 10px;
+}
+
+.sort-button {
+  width: 100%;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: inherit;
+}
+
+.sort-button.is-active { color: var(--ink); font-weight: 650; }
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 16px;
+  color: var(--muted);
+  border-top: 1px solid var(--rule);
+  font-size: 10px;
+}
+
+.pagination > div { display: flex; gap: 7px; }
+.pagination .button-link { min-height: 30px; padding: 0 10px; }
+.button-link:disabled { opacity: .4; cursor: not-allowed; }
+.button-link:disabled:hover { background: transparent; border-color: var(--rule-strong); }
+
 .definition-table { width: 100%; border-collapse: collapse; }
 .definition-table th,
 .definition-table td {
@@ -803,6 +898,10 @@ button { cursor: pointer; }
   .section-heading > p,
   .section-heading > .chart-tools { margin-top: 8px; }
   .chart-tools { flex-wrap: wrap; }
+  .query-field,
+  .query-field.compact { flex: 1 1 calc(50% - 8px); min-width: 0; }
+  .query-bar > .button-link { width: 100%; margin-left: 0; }
+  .result-bar { display: grid; gap: 5px; }
   .behavior-track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .behavior-segment:nth-child(2) { border-right: 0; }
   .behavior-segment:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
