@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block title %}模型评估 · 淘宝用户行为分析平台{% endblock %}
+{% block breadcrumb %}模型评估{% endblock %}
+{% block eyebrow %}SPARK MLLIB / SESSION CONVERSION{% endblock %}
+{% block page_title %}模型不是黑箱{% endblock %}
+{% block page_description %}比较基线、逻辑回归与梯度提升树，解释哪些会话特征真正推动预测。{% endblock %}
+{% block actions %}
+  <span class="model-chip">{{ model_metrics.version }}</span>
+{% endblock %}
+
+{% block content %}
+<section class="model-hero">
+  <div class="model-score">
+    <span>主模型 AUC</span>
+    <strong id="model-auc">0.9206</strong>
+    <small>越接近 1，排序能力越强</small>
+  </div>
+  <div class="model-summary">
+    <p class="eyebrow light">WHY GBT</p>
+    <h2>高潜会话排序比“猜用户会不会买”更有业务价值。</h2>
+    <p>模型以 30 分钟无操作切分会话，使用浏览深度、持续时间、加购比例等 11 个行为特征。验证集 AUC 从逻辑回归的 0.8145 提升到 0.9206。</p>
+  </div>
+  <div class="model-facts">
+    <div><span>会话样本</span><strong>813,360</strong></div>
+    <div><span>训练 / 测试</span><strong>80 / 20</strong></div>
+    <div><span>正样本率</span><strong>9.32%</strong></div>
+  </div>
+</section>
+
+<section class="content-grid model-main">
+  <article class="panel span-7">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">MODEL COMPARISON</p>
+        <h2>模型指标对比</h2>
+      </div>
+      <span class="panel-note">同一测试集</span>
+    </div>
+    <div class="chart chart-lg" id="modelComparison" role="img" aria-label="逻辑回归与 GBT 模型指标对比"></div>
+  </article>
+
+  <article class="panel span-5 confusion-panel">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">CONFUSION MATRIX</p>
+        <h2>GBT 混淆矩阵</h2>
+      </div>
+      <span class="panel-note">测试集 162,500</span>
+    </div>
+    <div class="matrix-labels">
+      <span>预测购买</span>
+      <span>预测未买</span>
+    </div>
+    <div class="confusion-grid" id="confusion-grid">
+      <div class="matrix-cell true"><span>真实购买</span><strong>12,188</strong><small>TP</small></div>
+      <div class="matrix-cell"><span>真实未买</span><strong>22,930</strong><small>FP</small></div>
+      <div class="matrix-cell"><span>真实购买</span><strong>2,952</strong><small>FN</small></div>
+      <div class="matrix-cell true"><span>真实未买</span><strong>124,430</strong><small>TN</small></div>
+    </div>
+    <p class="matrix-note">高 Precision 意味着进入触达队列的会话更可靠；FN 仍可通过阈值下调换取更高 Recall。</p>
+  </article>
+</section>
+
+<section class="content-grid feature-grid">
+  <article class="panel span-7">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">FEATURE IMPORTANCE</p>
+        <h2>什么特征最重要</h2>
+      </div>
+      <span class="panel-note">GBT 特征重要性</span>
+    </div>
+    <div class="chart chart-xl" id="featureChart" role="img" aria-label="GBT 特征重要性图"></div>
+  </article>
+  <article class="panel span-5">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">METHOD</p>
+        <h2>建模方法</h2>
+      </div>
+    </div>
+    <ol class="method-list">
+      <li><span>01</span><div><strong>会话切分</strong><p>同一用户相邻行为间隔超过 30 分钟即开启新会话。</p></div></li>
+      <li><span>02</span><div><strong>特征构造</strong><p>统计浏览、加购、收藏、独立商品数与会话时长。</p></div></li>
+      <li><span>03</span><div><strong>不平衡处理</strong><p>使用类别权重，避免模型只预测多数类。</p></div></li>
+      <li><span>04</span><div><strong>模型选择</strong><p>以 AUC 和 F1 比较 LR 与 GBT，主模型选 GBT。</p></div></li>
+    </ol>
+  </article>
+</section>
+
+<section class="panel high-session-panel">
+  <div class="panel-heading table-heading">
+    <div>
+      <p class="eyebrow">OFFLINE TOP SESSIONS</p>
+      <h2>离线高潜会话样本</h2>
+    </div>
+    <span class="panel-note">来自 HDFS top_sessions</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>排名</th><th>用户 ID</th><th>会话号</th><th>实际结果</th><th>预测概率</th></tr></thead>
+      <tbody id="offline-session-body"><tr><td colspan="5"><div class="empty-state">正在加载离线结果…</div></td></tr></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const comparisonChart = App.createChart('modelComparison');
+    const featureChart = App.createChart('featureChart');
+
+    function renderMetrics(metrics) {
+      const models = metrics.models || [];
+      const features = metrics.features || [];
+      document.getElementById('model-auc').textContent = models[1]?.auc?.toFixed(4) || '--';
+      comparisonChart.setOption({
+        tooltip: { trigger: 'axis', valueFormatter: value => `${(value * 100).toFixed(2)}%` },
+        legend: { top: 0, right: 8, textStyle: { color: App.colors.muted }, icon: 'roundRect', itemWidth: 10, itemHeight: 10 },
+        grid: { left: 44, right: 22, top: 46, bottom: 34 },
+        xAxis: { type: 'category', data: ['AUC', 'Accuracy', 'F1', 'Precision', 'Recall'], axisLabel: { color: App.colors.text }, axisLine: { lineStyle: { color: App.colors.grid } }, axisTick: { show: false } },
+        yAxis: { type: 'value', max: 1, axisLabel: { color: App.colors.muted, formatter: value => `${Math.round(value * 100)}%` }, splitLine: { lineStyle: { color: App.colors.grid } } },
+        series: models.map((model, index) => ({
+          name: model.name,
+          type: 'bar',
+          barWidth: '26%',
+          data: [model.auc, model.accuracy, model.f1, model.precision, model.recall],
+          itemStyle: { color: index === 0 ? App.colors.blue : App.colors.orange, borderRadius: [4, 4, 0, 0] },
+          label: { show: true, position: 'top', color: App.colors.muted, fontSize: 10, formatter: params => `${(params.value * 100).toFixed(1)}` }
+        }))
+      });
+
+      featureChart.setOption({
+        tooltip: { trigger: 'axis', valueFormatter: value => `${(value * 100).toFixed(2)}%` },
+        grid: { left: 138, right: 34, top: 18, bottom: 28 },
+        xAxis: { type: 'value', axisLabel: { color: App.colors.muted, formatter: value => `${Math.round(value * 100)}%` }, splitLine: { lineStyle: { color: App.colors.grid } } },
+        yAxis: { type: 'category', inverse: true, data: features.map(feature => feature.label), axisLabel: { color: App.colors.text, fontSize: 11 }, axisLine: { show: false }, axisTick: { show: false } },
+        series: [{
+          type: 'bar',
+          data: features.map((feature, index) => ({ value: feature.importance, itemStyle: { color: index < 3 ? App.colors.orange : App.colors.blue, borderRadius: [0, 5, 5, 0] } })),
+          barWidth: 12,
+          label: { show: true, position: 'right', color: App.colors.muted, fontSize: 10, formatter: params => `${(params.value * 100).toFixed(1)}%` }
+        }]
+      });
+    }
+
+    function renderSessions(rows) {
+      const body = document.getElementById('offline-session-body');
+      body.innerHTML = rows.slice(0, 15).map((row, index) => `
+        <tr>
+          <td><span class="table-rank">${String(index + 1).padStart(2, '0')}</span></td>
+          <td><strong class="mono">${row.user_id}</strong></td>
+          <td>#${row.session_no}</td>
+          <td><span class="status-badge ${row.label ? 'is-high' : 'is-low'}">${row.label ? '已购买' : '未购买'}</span></td>
+          <td><span class="conversion-value">${App.percent(row.score)}</span></td>
+        </tr>`).join('');
+    }
+
+    async function load() {
+      try {
+        const data = await App.getJson('/api/model');
+        const metrics = data.metrics || {};
+        if (!metrics.models?.length) throw new Error('模型指标文件不可用。');
+        App.setServiceStatus(true, '模型指标已加载');
+        renderMetrics(metrics);
+        renderSessions(data.top_sessions || []);
+      } catch (error) {
+        App.showError(error.message);
+      }
+    }
+
+    load();
+    window.addEventListener('resize', () => { comparisonChart.resize(); featureChart.resize(); });
+  })();
+</script>
+{% endblock %}

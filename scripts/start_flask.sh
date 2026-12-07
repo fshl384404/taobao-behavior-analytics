@@ -11,6 +11,6 @@ echo "--- api ---"
 curl -s http://localhost:5000/api/realtime | head -c 350
 echo
 echo "--- html title ---"
-curl -s http://localhost:5000/ | grep -o "实时监控大屏" | head -1
+curl -s http://localhost:5000/ | grep -o "<title>[^<]*" | head -1
 echo "--- flask log ---"
 tail -5 ../flask.log

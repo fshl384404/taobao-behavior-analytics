@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+
+{% block title %}运营总览 · 淘宝用户行为分析平台{% endblock %}
+{% block breadcrumb %}运营总览{% endblock %}
+{% block eyebrow %}LIVE OPERATIONS / OVERVIEW{% endblock %}
+{% block page_title %}把浏览转化为下单{% endblock %}
+{% block page_description %}先判断整体转化健康度，再把高潜会话交给运营动作。{% endblock %}
+{% block actions %}
+  <a class="button button-primary" href="/realtime">进入实时监控</a>
+  <a class="button button-quiet" href="/offline">查看离线结论</a>
+{% endblock %}
+
+{% block content %}
+<section class="hero-panel">
+  <div class="hero-copy">
+    <p class="eyebrow light">CURRENT SIGNAL</p>
+    <h2 id="overview-verdict">正在读取最新行为信号…</h2>
+    <p id="overview-explainer">系统会把实时流量、转化率和高潜会话放在同一条判断链上。</p>
+    <div class="hero-meta">
+      <span><i class="legend-dot orange"></i><b id="hero-updated">--:--:--</b> 最近更新</span>
+      <span><i class="legend-dot teal"></i>模型 <b>GBT · AUC 0.9206</b></span>
+      <span><i class="legend-dot blue"></i>数据窗口 <b>5 秒</b></span>
+    </div>
+  </div>
+  <div class="funnel-rail" aria-label="行为漏斗">
+    <div class="rail-heading">
+      <span>用户转化路径</span>
+      <small>全量样本</small>
+    </div>
+    <div class="rail-stage" data-stage="1">
+      <span class="rail-index">01</span>
+      <div><strong>全部用户</strong><small>进入样本</small></div>
+      <b id="rail-total">--</b>
+    </div>
+    <div class="rail-stage" data-stage="2">
+      <span class="rail-index">02</span>
+      <div><strong>产生浏览</strong><small id="rail-pv-rate">--</small></div>
+      <b id="rail-pv">--</b>
+    </div>
+    <div class="rail-stage" data-stage="3">
+      <span class="rail-index">03</span>
+      <div><strong>加购或收藏</strong><small id="rail-intent-rate">--</small></div>
+      <b id="rail-intent">--</b>
+    </div>
+    <div class="rail-stage accent" data-stage="4">
+      <span class="rail-index">04</span>
+      <div><strong>完成购买</strong><small id="rail-buy-rate">--</small></div>
+      <b id="rail-buy">--</b>
+    </div>
+  </div>
+</section>
+
+<section class="kpi-grid" aria-label="实时核心指标">
+  <article class="kpi-card">
+    <div class="kpi-top"><span>本批事件</span><span class="kpi-unit">条 / 5 秒</span></div>
+    <strong class="kpi-value" id="kpi-events">--</strong>
+    <p>实时作业最近一个处理批次</p>
+  </article>
+  <article class="kpi-card">
+    <div class="kpi-top"><span>活跃用户</span><span class="kpi-unit">UV</span></div>
+    <strong class="kpi-value" id="kpi-users">--</strong>
+    <p>批次内出现行为的不同用户</p>
+  </article>
+  <article class="kpi-card">
+    <div class="kpi-top"><span>加购率</span><span class="kpi-unit">cart / pv</span></div>
+    <strong class="kpi-value" id="kpi-cart">--</strong>
+    <p id="kpi-cart-delta">相对上一批 --</p>
+  </article>
+  <article class="kpi-card emphasis">
+    <div class="kpi-top"><span>购买率</span><span class="kpi-unit">buy / pv</span></div>
+    <strong class="kpi-value" id="kpi-buy">--</strong>
+    <p id="kpi-buy-delta">相对上一批 --</p>
+  </article>
+</section>
+
+<section class="content-grid overview-grid">
+  <article class="panel panel-trend">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">LIVE PULSE</p>
+        <h2>批次事件趋势</h2>
+      </div>
+      <span class="panel-note">最近 40 个批次</span>
+    </div>
+    <div class="chart chart-lg" id="overviewTrend" role="img" aria-label="实时事件趋势图"></div>
+  </article>
+
+  <article class="panel action-panel">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">NEXT BEST ACTION</p>
+        <h2>优先触达会话</h2>
+      </div>
+      <a class="text-link" href="/realtime">查看全部 →</a>
+    </div>
+    <div class="action-list" id="overview-actions">
+      <div class="empty-state">等待模型打分结果…</div>
+    </div>
+  </article>
+</section>
+
+<section class="content-grid lower-grid">
+  <article class="panel">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">CATEGORY MOMENTUM</p>
+        <h2>购买转化最高的品类</h2>
+      </div>
+      <a class="text-link" href="/offline">完整分析 →</a>
+    </div>
+    <div class="chart chart-md" id="overviewCategory" role="img" aria-label="品类转化率图"></div>
+  </article>
+  <article class="panel insight-panel">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">READOUT</p>
+        <h2>系统判断</h2>
+      </div>
+    </div>
+    <div class="insight-stack" id="overview-insights">
+      <div class="empty-state">正在汇总离线与实时信号…</div>
+    </div>
+  </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const trendChart = App.createChart('overviewTrend');
+    const categoryChart = App.createChart('overviewCategory');
+
+    function renderTop(rows) {
+      const node = document.getElementById('overview-actions');
+      if (!rows.length) {
+        node.innerHTML = '<div class="empty-state">本批次暂无打分结果</div>';
+        return;
+      }
+      node.innerHTML = rows.slice(0, 3).map((row, index) => `
+        <div class="action-row">
+          <span class="rank">${String(index + 1).padStart(2, '0')}</span>
+          <div class="action-main">
+            <strong>用户 ${App.escape(row.user)}</strong>
+            <small>${App.actionLabel(row.score)}</small>
+          </div>
+          <span class="score-pill ${App.scoreClass(row.score)}">${App.percent(row.score)}</span>
+        </div>`).join('');
+    }
+
+    function renderFunnel(funnel) {
+      if (!funnel || !funnel.length) return;
+      const [total, pv, intent, buy] = funnel[0].map(Number);
+      document.getElementById('rail-total').textContent = App.number(total);
+      document.getElementById('rail-pv').textContent = App.number(pv);
+      document.getElementById('rail-intent').textContent = App.number(intent);
+      document.getElementById('rail-buy').textContent = App.number(buy);
+      document.getElementById('rail-pv-rate').textContent = `占全部 ${App.percent(pv / total)}`;
+      document.getElementById('rail-intent-rate').textContent = `浏览后 ${App.percent(intent / pv)}`;
+      document.getElementById('rail-buy-rate').textContent = `意向用户 ${App.percent(buy / intent)}`;
+    }
+
+    function renderCategory(rows) {
+      const data = rows.slice(0, 8).map(row => ({
+        id: row[0],
+        pv: Number(row[1]),
+        buy: Number(row[2]),
+        rate: Number(row[4]) / Math.max(Number(row[1]), 1)
+      })).sort((a, b) => a.rate - b.rate);
+      categoryChart.setOption({
+        grid: { left: 96, right: 24, top: 18, bottom: 24 },
+        tooltip: { trigger: 'axis', valueFormatter: value => `${(value * 100).toFixed(2)}%` },
+        xAxis: { type: 'value', axisLabel: { color: App.colors.muted, formatter: value => `${(value * 100).toFixed(1)}%` }, splitLine: { lineStyle: { color: App.colors.grid } } },
+        yAxis: { type: 'category', data: data.map(item => `品类 ${item.id}`), axisLabel: { color: App.colors.text, fontSize: 11 }, axisLine: { show: false }, axisTick: { show: false } },
+        series: [{ type: 'bar', data: data.map(item => item.rate), barWidth: 12, itemStyle: { color: App.colors.teal, borderRadius: [0, 6, 6, 0] } }]
+      });
+    }
+
+    function renderInsights(offline) {
+      if (!offline.funnel.length) return;
+      const funnel = offline.funnel[0].map(Number);
+      const categories = offline.category.slice(0, 20).map(row => ({ id: row[0], pv: Number(row[1]), buy: Number(row[2]) }));
+      const top = categories.sort((a, b) => (b.buy / b.pv) - (a.buy / a.pv))[0];
+      const loseIntent = funnel[2] - funnel[3];
+      document.getElementById('overview-insights').innerHTML = `
+        <div class="insight-row">
+          <span class="insight-number">A</span>
+          <div><strong>意向到购买仍有空间</strong><p>${App.number(loseIntent)} 名加购或收藏用户尚未形成购买，适合作为召回人群。</p></div>
+        </div>
+        <div class="insight-row">
+          <span class="insight-number">B</span>
+          <div><strong>品类 ${top.id} 转化更强</strong><p>该品类每 100 次浏览带来 ${((top.buy / top.pv) * 100).toFixed(2)} 次购买，可用于运营资源排序。</p></div>
+        </div>
+        <div class="insight-row">
+          <span class="insight-number">C</span>
+          <div><strong>模型排序可直接落到动作</strong><p>高概率会话建议优先优惠提醒，低概率会话继续观察，不做无差别触达。</p></div>
+        </div>`;
+    }
+
+    async function load() {
+      try {
+        const [rt, offline] = await Promise.all([App.getJson('/api/realtime'), App.getJson('/api/offline')]);
+        const metrics = rt.metrics || {};
+        if (!metrics.updated) return;
+
+        const history = metrics.history || [];
+        const previous = history.length > 1 ? history[history.length - 2] : null;
+        const previousBuyRate = previous && previous.events ? previous.buy / previous.events : null;
+        const buyDelta = previousBuyRate === null ? null : metrics.buy_rate - previousBuyRate;
+        document.getElementById('hero-updated').textContent = metrics.updated;
+        document.getElementById('kpi-events').textContent = App.number(metrics.events);
+        document.getElementById('kpi-users').textContent = App.number(metrics.users);
+        document.getElementById('kpi-cart').textContent = App.percent(metrics.cart_rate);
+        document.getElementById('kpi-buy').textContent = App.percent(metrics.buy_rate);
+        document.getElementById('kpi-cart-delta').textContent = `本批发生 ${metrics.cart} 次加购`;
+        document.getElementById('kpi-buy-delta').textContent = buyDelta === null
+          ? '等待上一批数据'
+          : `较上批 ${buyDelta >= 0 ? '+' : ''}${(buyDelta * 100).toFixed(2)} 个百分点`;
+        document.getElementById('overview-verdict').textContent =
+          `当前有 ${metrics.users} 位活跃用户，${rt.scores.top?.length || 0} 个会话进入模型优先队列。`;
+        document.getElementById('overview-explainer').textContent =
+          `本批购买率为 ${App.percent(metrics.buy_rate)}。优先处理高概率会话，比继续观察总量更有操作价值。`;
+
+        App.setServiceStatus(true, metrics.updated);
+        trendChart.setOption({
+          animationDuration: 450,
+          grid: { left: 44, right: 22, top: 24, bottom: 36 },
+          tooltip: { trigger: 'axis' },
+          xAxis: { type: 'category', boundaryGap: false, data: history.map(p => p.t), axisLabel: { color: App.colors.muted, interval: 7 }, axisLine: { lineStyle: { color: App.colors.grid } } },
+          yAxis: { type: 'value', name: '事件数', nameTextStyle: { color: App.colors.muted }, axisLabel: { color: App.colors.muted }, splitLine: { lineStyle: { color: App.colors.grid } } },
+          series: [{ type: 'line', smooth: 0.25, symbol: 'none', data: history.map(p => p.events), lineStyle: { color: App.colors.orange, width: 2 }, areaStyle: { color: 'rgba(225, 92, 52, .10)' } }]
+        });
+
+        renderTop(rt.scores?.top || []);
+        renderFunnel(offline.funnel);
+        renderCategory(offline.category || []);
+        renderInsights(offline);
+      } catch (error) {
+        App.showError(error.message);
+      }
+    }
+
+    load();
+    setInterval(load, 5000);
+    window.addEventListener('resize', () => { trendChart.resize(); categoryChart.resize(); });
+  })();
+</script>
+{% endblock %}

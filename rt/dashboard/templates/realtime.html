@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+
+{% block title %}实时监控 · 淘宝用户行为分析平台{% endblock %}
+{% block breadcrumb %}实时监控{% endblock %}
+{% block eyebrow %}STREAMING / 5-SECOND WINDOW{% endblock %}
+{% block page_title %}实时转化脉搏{% endblock %}
+{% block page_description %}观察当前窗口的流量结构，并将模型分数转成可执行的触达顺序。{% endblock %}
+{% block actions %}
+  <span class="freshness-badge"><i></i><span id="freshness-text">等待数据</span></span>
+{% endblock %}
+
+{% block content %}
+<section class="metric-strip">
+  <article>
+    <span>事件吞吐</span>
+    <strong id="rt-events">--</strong>
+    <small>条 / 本批</small>
+  </article>
+  <article>
+    <span>独立用户</span>
+    <strong id="rt-users">--</strong>
+    <small>UV / 本批</small>
+  </article>
+  <article>
+    <span>加购强度</span>
+    <strong id="rt-cart">--</strong>
+    <small>cart ÷ pv</small>
+  </article>
+  <article>
+    <span>购买转化</span>
+    <strong id="rt-buy">--</strong>
+    <small>buy ÷ pv</small>
+  </article>
+  <article>
+    <span>高潜会话</span>
+    <strong id="rt-high">--</strong>
+    <small>概率 ≥ 70%</small>
+  </article>
+</section>
+
+<section class="content-grid realtime-grid">
+  <article class="panel span-7">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">THROUGHPUT & PURCHASE</p>
+        <h2>事件量与购买量</h2>
+      </div>
+      <div class="chart-legend">
+        <span><i class="legend-dot orange"></i>事件</span>
+        <span><i class="legend-dot teal"></i>购买</span>
+      </div>
+    </div>
+    <div class="chart chart-lg" id="realtimeTrend" role="img" aria-label="实时事件量与购买量趋势"></div>
+  </article>
+
+  <article class="panel span-5">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">BEHAVIOR MIX</p>
+        <h2>本批行为结构</h2>
+      </div>
+      <span class="panel-note" id="behavior-updated">--</span>
+    </div>
+    <div class="chart chart-lg" id="behaviorChart" role="img" aria-label="实时行为分布图"></div>
+  </article>
+</section>
+
+<section class="content-grid action-grid">
+  <article class="panel span-8">
+    <div class="panel-heading table-heading">
+      <div>
+        <p class="eyebrow">MODEL-RANKED QUEUE</p>
+        <h2>高转化会话队列</h2>
+      </div>
+      <div class="segmented" role="group" aria-label="会话筛选">
+        <button class="is-active" data-filter="all">全部</button>
+        <button data-filter="high">高优先级</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>排名</th>
+            <th>用户 ID</th>
+            <th>转化概率</th>
+            <th>优先级</th>
+            <th>建议动作</th>
+          </tr>
+        </thead>
+        <tbody id="session-body">
+          <tr><td colspan="5"><div class="empty-state">等待模型输出…</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+  <aside class="panel span-4 definition-panel">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">METRIC DEFINITIONS</p>
+        <h2>指标口径</h2>
+      </div>
+    </div>
+    <dl class="definition-list">
+      <div><dt>加购率</dt><dd><code>cart ÷ pv</code><p>判断用户是否从浏览进入强意向阶段。</p></dd></div>
+      <div><dt>购买率</dt><dd><code>buy ÷ pv</code><p>当前批次购买事件相对浏览事件的比例。</p></dd></div>
+      <div><dt>高优先级</dt><dd><code>score ≥ 0.70</code><p>模型预测该会话购买概率较高，建议优先触达。</p></dd></div>
+      <div><dt>刷新频率</dt><dd><code>2 秒</code><p>页面读取最新文件；流作业按 5 秒批次写入。</p></dd></div>
+    </dl>
+    <div class="definition-callout">
+      <strong>为什么不是只看流量？</strong>
+      <p>事件量基本恒定，真正变化的是行为结构与高潜会话排序。</p>
+    </div>
+  </aside>
+</section>
+
+<section class="timeline-panel">
+  <div class="panel-heading">
+    <div>
+      <p class="eyebrow">RECENT BATCHES</p>
+      <h2>最近批次</h2>
+    </div>
+    <span class="panel-note">每 5 秒一个处理批次</span>
+  </div>
+  <div class="batch-strip" id="batch-strip">
+    <div class="empty-state">等待批次数据…</div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const trendChart = App.createChart('realtimeTrend');
+    const behaviorChart = App.createChart('behaviorChart');
+    let latestRows = [];
+    let activeFilter = 'all';
+
+    function renderSessions(rows) {
+      latestRows = rows;
+      const filtered = activeFilter === 'high' ? rows.filter(row => row.score >= 0.7) : rows;
+      const body = document.getElementById('session-body');
+      if (!filtered.length) {
+        body.innerHTML = '<tr><td colspan="5"><div class="empty-state">当前筛选下暂无会话</div></td></tr>';
+        return;
+      }
+      body.innerHTML = filtered.map((row, index) => `
+        <tr>
+          <td><span class="table-rank">${String(index + 1).padStart(2, '0')}</span></td>
+          <td><strong class="mono">${App.escape(row.user)}</strong></td>
+          <td>
+            <div class="score-cell">
+              <b>${App.percent(row.score)}</b>
+              <span class="score-track"><i class="${App.scoreClass(row.score)}" style="width:${(row.score * 100).toFixed(1)}%"></i></span>
+            </div>
+          </td>
+          <td><span class="status-badge ${App.scoreClass(row.score)}">${App.priorityLabel(row.score)}</span></td>
+          <td>${App.actionLabel(row.score)}</td>
+        </tr>`).join('');
+    }
+
+    function draw(metrics) {
+      const history = metrics.history || [];
+      trendChart.setOption({
+        animationDuration: 350,
+        grid: { left: 48, right: 48, top: 28, bottom: 38 },
+        tooltip: { trigger: 'axis' },
+        xAxis: {
+          type: 'category',
+          boundaryGap: false,
+          data: history.map(point => point.t),
+          axisLabel: { color: App.colors.muted, interval: 6 },
+          axisLine: { lineStyle: { color: App.colors.grid } },
+          axisTick: { show: false }
+        },
+        yAxis: [
+          { type: 'value', name: '事件', min: 0, axisLabel: { color: App.colors.muted }, nameTextStyle: { color: App.colors.muted }, splitLine: { lineStyle: { color: App.colors.grid } } },
+          { type: 'value', name: '购买', min: 0, axisLabel: { color: App.colors.muted }, nameTextStyle: { color: App.colors.muted }, splitLine: { show: false } }
+        ],
+        series: [
+          { name: '事件', type: 'line', smooth: 0.2, symbol: 'none', data: history.map(point => point.events), lineStyle: { width: 2, color: App.colors.orange }, areaStyle: { color: 'rgba(225, 92, 52, .08)' } },
+          { name: '购买', type: 'bar', yAxisIndex: 1, barWidth: 5, data: history.map(point => point.buy), itemStyle: { color: App.colors.teal, borderRadius: [4, 4, 0, 0] } }
+        ]
+      });
+
+      const labels = ['浏览 PV', '加购 cart', '收藏 fav', '购买 buy'];
+      const values = [metrics.pv || 0, metrics.cart || 0, metrics.fav || 0, metrics.buy || 0];
+      behaviorChart.setOption({
+        animationDuration: 350,
+        grid: { left: 54, right: 24, top: 28, bottom: 36 },
+        tooltip: { trigger: 'axis' },
+        xAxis: { type: 'category', data: labels, axisLabel: { color: App.colors.text }, axisLine: { lineStyle: { color: App.colors.grid } }, axisTick: { show: false } },
+        yAxis: { type: 'value', axisLabel: { color: App.colors.muted }, splitLine: { lineStyle: { color: App.colors.grid } } },
+        series: [{
+          type: 'bar',
+          barWidth: '46%',
+          data: values.map((value, index) => ({ value, itemStyle: { color: [App.colors.orange, App.colors.teal, App.colors.blue, App.colors.ink][index], borderRadius: [5, 5, 0, 0] } })),
+          label: { show: true, position: 'top', color: App.colors.text, fontSize: 11 }
+        }]
+      });
+    }
+
+    function renderBatches(history) {
+      const rows = history.slice(-10).reverse();
+      document.getElementById('batch-strip').innerHTML = rows.map(point => `
+        <article class="batch-item">
+          <time>${point.t}</time>
+          <strong>${App.number(point.events)}</strong>
+          <span>${point.buy} 次购买</span>
+        </article>`).join('');
+    }
+
+    async function refresh() {
+      try {
+        const data = await App.getJson('/api/realtime');
+        const metrics = data.metrics || {};
+        const top = data.scores?.top || [];
+        if (!metrics.updated) {
+          App.setServiceStatus(false, '等待实时数据');
+          return;
+        }
+        const highCount = top.filter(row => row.score >= 0.7).length;
+        document.getElementById('rt-events').textContent = App.number(metrics.events);
+        document.getElementById('rt-users').textContent = App.number(metrics.users);
+        document.getElementById('rt-cart').textContent = App.percent(metrics.cart_rate);
+        document.getElementById('rt-buy').textContent = App.percent(metrics.buy_rate);
+        document.getElementById('rt-high').textContent = App.number(highCount);
+        document.getElementById('freshness-text').textContent = `更新于 ${metrics.updated}`;
+        document.getElementById('behavior-updated').textContent = metrics.updated;
+        App.setServiceStatus(true, metrics.updated);
+        draw(metrics);
+        renderSessions(top);
+        renderBatches(metrics.history || []);
+      } catch (error) {
+        App.showError(error.message);
+      }
+    }
+
+    document.querySelectorAll('[data-filter]').forEach(button => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('[data-filter]').forEach(item => item.classList.remove('is-active'));
+        button.classList.add('is-active');
+        activeFilter = button.dataset.filter;
+        renderSessions(latestRows);
+      });
+    });
+
+    refresh();
+    setInterval(refresh, 2000);
+    window.addEventListener('resize', () => { trendChart.resize(); behaviorChart.resize(); });
+  })();
+</script>
+{% endblock %}

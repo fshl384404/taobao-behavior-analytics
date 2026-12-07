@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""实时监控大屏：读取实时作业输出的 metrics.json / scores.json"""
+"""淘宝用户行为分析平台：多页面 Flask 应用。"""
+import csv
+import datetime as dt
 import json
 import os
+import subprocess
 
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
 RT_DIR = os.environ.get("RT_DIR", "/home/hadoop/code/hadoop-lab/taobao/rt")
 OFFLINE_DIR = os.environ.get("OFFLINE_DIR", "/home/hadoop/code/hadoop-lab/taobao/output")
+ML_DIR = os.environ.get("ML_DIR", "/home/hadoop/code/hadoop-lab/taobao/ml")
+PROJECT_ROOT = os.path.dirname(RT_DIR)
+DASHBOARD_DIR = os.path.join(RT_DIR, "dashboard")
 
 
-def load_json(name):
-    path = os.path.join(RT_DIR, name)
+def load_json(path):
     try:
         with open(path, encoding="utf-8") as fh:
             return json.load(fh)
-    except Exception:
+    except (OSError, ValueError):
         return {}
 
 
@@ -34,16 +39,102 @@ def load_tsv(name):
     return rows
 
 
+def load_top_sessions(limit=20):
+    path = os.path.join(ML_DIR, "output", "top_sessions.csv")
+    rows = []
+    try:
+        with open(path, encoding="utf-8", newline="") as fh:
+            for row in csv.DictReader(fh):
+                rows.append({
+                    "user_id": int(row["user_id"]),
+                    "session_no": int(row["session_no"]),
+                    "label": int(float(row["label"])),
+                    "score": float(row["score"]),
+                })
+                if len(rows) >= limit:
+                    break
+    except (OSError, ValueError, KeyError):
+        pass
+    return rows
+
+
+def file_state(path):
+    try:
+        stamp = os.path.getmtime(path)
+        return {
+            "exists": True,
+            "bytes": os.path.getsize(path),
+            "updated_at": dt.datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M:%S"),
+        }
+    except OSError:
+        return {"exists": False, "bytes": 0, "updated_at": None}
+
+
+def git_revision():
+    try:
+        result = subprocess.run(
+            ["git", "-C", PROJECT_ROOT, "rev-parse", "--short", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        return result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+@app.context_processor
+def inject_globals():
+    model_metrics = load_json(os.path.join(DASHBOARD_DIR, "model_metrics.json"))
+    return {
+        "active_path": request.path,
+        "git_rev": git_revision(),
+        "model_metrics": model_metrics,
+        "current_year": dt.date.today().year,
+    }
+
+
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("overview.html")
+
+
+@app.route("/realtime")
+def realtime_page():
+    return render_template("realtime.html")
+
+
+@app.route("/offline")
+def offline_page():
+    return render_template("offline.html")
+
+
+@app.route("/models")
+def models_page():
+    return render_template("models.html")
+
+
+@app.route("/system")
+def system_page():
+    artifacts = [
+        {"name": "实时指标", "path": os.path.join(RT_DIR, "metrics.json")},
+        {"name": "实时打分", "path": os.path.join(RT_DIR, "scores.json")},
+        {"name": "离线漏斗", "path": os.path.join(OFFLINE_DIR, "funnel.tsv")},
+        {"name": "小时分布", "path": os.path.join(OFFLINE_DIR, "hourly.tsv")},
+        {"name": "品类排行", "path": os.path.join(OFFLINE_DIR, "category_top20.tsv")},
+        {"name": "高潜会话", "path": os.path.join(ML_DIR, "output", "top_sessions.csv")},
+    ]
+    for item in artifacts:
+        item.update(file_state(item["path"]))
+    return render_template("system.html", artifacts=artifacts)
 
 
 @app.route("/api/realtime")
 def realtime():
     return jsonify({
-        "metrics": load_json("metrics.json"),
-        "scores": load_json("scores.json"),
+        "metrics": load_json(os.path.join(RT_DIR, "metrics.json")),
+        "scores": load_json(os.path.join(RT_DIR, "scores.json")),
     })
 
 
@@ -52,7 +143,33 @@ def offline():
     return jsonify({
         "funnel": load_tsv("funnel.tsv"),
         "hourly": load_tsv("hourly.tsv"),
+        "weekday": load_tsv("weekday.tsv"),
         "category": load_tsv("category_top20.tsv"),
+        "rfm": load_tsv("rfm_stats.tsv"),
+    })
+
+
+@app.route("/api/model")
+def model_summary():
+    return jsonify({
+        "metrics": load_json(os.path.join(DASHBOARD_DIR, "model_metrics.json")),
+        "top_sessions": load_top_sessions(),
+    })
+
+
+@app.route("/api/health")
+def health():
+    realtime_state = file_state(os.path.join(RT_DIR, "metrics.json"))
+    return jsonify({
+        "status": "ok" if realtime_state["exists"] else "degraded",
+        "service": "taobao-insight",
+        "git": git_revision(),
+        "server_time": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "files": {
+            "realtime": realtime_state,
+            "offline": file_state(os.path.join(OFFLINE_DIR, "funnel.tsv")),
+            "scores": file_state(os.path.join(RT_DIR, "scores.json")),
+        },
     })
 
 
