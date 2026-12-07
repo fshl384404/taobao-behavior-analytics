@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """淘宝用户行为分析平台：多页面 Flask 应用。"""
+import base64
 import csv
 import datetime as dt
 import json
 import os
 import subprocess
+import urllib.error
+import urllib.request
 
 from flask import Flask, jsonify, render_template, request
 
@@ -23,6 +26,8 @@ RFM_SEGMENTS_FILE = os.environ.get(
     "RFM_SEGMENTS_FILE",
     os.path.join(PROJECT_ROOT, "output", "rfm_segments.json"),
 )
+HBASE_REST_URL = os.environ.get("HBASE_REST_URL", "http://localhost:8086").rstrip("/")
+HBASE_TABLE = os.environ.get("HBASE_SESSION_TABLE", "taobao_realtime_session")
 
 
 def load_json(path):
@@ -90,6 +95,96 @@ def git_revision():
         return result.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return "unknown"
+
+
+def decode_hbase_value(value):
+    if not value:
+        return ""
+    return base64.b64decode(value).decode("utf-8")
+
+
+def hbase_connected(timeout=1.5):
+    try:
+        with urllib.request.urlopen(
+            f"{HBASE_REST_URL}/status/cluster",
+            timeout=timeout,
+        ) as response:
+            return 200 <= response.status < 300
+    except (OSError, urllib.error.URLError):
+        return False
+
+
+def load_hbase_sessions(limit=30):
+    scanner_url = f"{HBASE_REST_URL}/{HBASE_TABLE}/scanner"
+    request = urllib.request.Request(
+        scanner_url,
+        data=f'<Scanner batch="{limit}"/>'.encode("utf-8"),
+        method="POST",
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "text/xml",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=2.5) as response:
+            location = response.headers.get("Location")
+        if not location:
+            raise ValueError("HBase REST 未返回扫描器地址")
+
+        scan_request = urllib.request.Request(
+            location,
+            headers={"Accept": "application/json"},
+        )
+        with urllib.request.urlopen(scan_request, timeout=2.5) as response:
+            payload = json.load(response)
+
+        rows = []
+        for item in payload.get("Row", []):
+            cells = {}
+            for cell in item.get("Cell", []):
+                column = decode_hbase_value(cell.get("column"))
+                cells[column] = decode_hbase_value(cell.get("$"))
+
+            updated_at = int(cells.get("score:updated_at") or 0)
+            rows.append({
+                "row_key": decode_hbase_value(item.get("key")),
+                "session_id": cells.get("score:session_id"),
+                "user_id": int(cells.get("score:user_id") or 0),
+                "probability": float(cells.get("score:probability") or 0),
+                "prediction_ts": int(cells.get("score:prediction_ts") or 0),
+                "event_count": int(cells.get("score:event_count") or 0),
+                "batches": int(cells.get("score:batches") or 0),
+                "view_count": int(cells.get("score:view_count") or 0),
+                "cart_count": int(cells.get("score:cart_count") or 0),
+                "fav_count": int(cells.get("score:fav_count") or 0),
+                "updated_at": (
+                    dt.datetime.fromtimestamp(updated_at / 1000).strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    )
+                    if updated_at
+                    else None
+                ),
+            })
+        rows.sort(key=lambda row: row.get("updated_at") or "", reverse=True)
+        return {
+            "connected": True,
+            "table": HBASE_TABLE,
+            "rows": rows,
+        }
+    except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError) as error:
+        return {
+            "connected": False,
+            "table": HBASE_TABLE,
+            "error": str(error),
+            "rows": [],
+        }
+    finally:
+        if "location" in locals() and location:
+            try:
+                cleanup = urllib.request.Request(location, method="DELETE")
+                urllib.request.urlopen(cleanup, timeout=1).close()
+            except (OSError, urllib.error.URLError):
+                pass
 
 
 @app.context_processor
@@ -226,6 +321,12 @@ def segments():
     return jsonify(data)
 
 
+@app.route("/api/hbase/sessions")
+def hbase_sessions():
+    data = load_hbase_sessions()
+    return jsonify(data), (200 if data["connected"] else 503)
+
+
 @app.route("/api/health")
 def health():
     realtime_state = file_state(os.path.join(RT_DIR, "metrics.json"))
@@ -238,6 +339,11 @@ def health():
             "realtime": realtime_state,
             "offline": file_state(os.path.join(OFFLINE_DIR, "funnel.tsv")),
             "scores": file_state(os.path.join(RT_DIR, "scores.json")),
+        },
+        "hbase": {
+            "connected": hbase_connected(),
+            "table": HBASE_TABLE,
+            "url": HBASE_REST_URL,
         },
     })
 

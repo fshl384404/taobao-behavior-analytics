@@ -103,8 +103,67 @@ public class BuildPointInTimeDataset {
                         max(col("ts")).as("session_end_ts")
                 );
 
+        Dataset<Row> fullSessionStats = withSequence
+                .groupBy("user_id", "session_no")
+                .agg(
+                        min(col("ts")).as("history_start_ts"),
+                        sum(when(col("behavior_type").equalTo("pv"), 1).otherwise(0))
+                                .as("session_pv_cnt"),
+                        sum(when(col("behavior_type").equalTo("cart"), 1).otherwise(0))
+                                .as("session_cart_cnt"),
+                        sum(when(col("behavior_type").equalTo("buy"), 1).otherwise(0))
+                                .as("session_buy_cnt")
+                );
+        WindowSpec historyWindow = Window
+                .partitionBy("user_id")
+                .orderBy(col("history_start_ts").asc())
+                .rowsBetween(Window.unboundedPreceding(), -1L);
+        Dataset<Row> history = fullSessionStats
+                .withColumn(
+                        "prior_session_count",
+                        coalesce(count(col("session_no")).over(historyWindow), lit(0))
+                )
+                .withColumn(
+                        "prior_buy_cnt",
+                        coalesce(sum(col("session_buy_cnt")).over(historyWindow), lit(0))
+                )
+                .withColumn(
+                        "prior_cart_cnt",
+                        coalesce(sum(col("session_cart_cnt")).over(historyWindow), lit(0))
+                )
+                .withColumn(
+                        "prior_view_cnt",
+                        coalesce(sum(col("session_pv_cnt")).over(historyWindow), lit(0))
+                )
+                .withColumn(
+                        "prior_buy_rate",
+                        round(
+                                col("prior_buy_cnt").divide(
+                                        greatest(col("prior_session_count"), lit(1))
+                                ),
+                                4
+                        )
+                )
+                .select(
+                        "user_id",
+                        "session_no",
+                        "prior_session_count",
+                        "prior_buy_cnt",
+                        "prior_cart_cnt",
+                        "prior_view_cnt",
+                        "prior_buy_rate"
+                );
+
         Dataset<Row> dataset = prefix
                 .join(future, new String[]{"user_id", "session_no"}, "inner")
+                .join(history, new String[]{"user_id", "session_no"}, "left")
+                .na().fill(0L, new String[]{
+                        "prior_session_count",
+                        "prior_buy_cnt",
+                        "prior_cart_cnt",
+                        "prior_view_cnt"
+                })
+                .na().fill(0.0, new String[]{"prior_buy_rate"})
                 .filter(col("prefix_event_count").equalTo(PREFIX_EVENTS))
                 .filter(col("prefix_buy_cnt").equalTo(0))
                 .withColumn(

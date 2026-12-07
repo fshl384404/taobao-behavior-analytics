@@ -1,11 +1,15 @@
 import java.io.IOException;
 import java.io.Serializable;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
@@ -44,11 +48,14 @@ public class RealtimeJob {
     private static final int MAX_CACHED_SCORES = 500;
     private static final List<String> HISTORY = new ArrayList<>();
     private static final Map<String, ScoreRecord> SCORE_CACHE = new LinkedHashMap<>();
+    private static volatile boolean HBASE_CONNECTED;
 
     private static final String[] FEATURES = {
         "duration_sec", "view_cnt", "cart_cnt", "fav_cnt",
         "unique_items", "cat_cnt", "start_hour", "weekday",
-        "cart_view_ratio", "fav_view_ratio", "view_per_item"
+        "cart_view_ratio", "fav_view_ratio", "view_per_item",
+        "prior_session_count", "prior_buy_cnt", "prior_cart_cnt",
+        "prior_view_cnt", "prior_buy_rate"
     };
 
     public static void main(String[] args) throws Exception {
@@ -60,6 +67,13 @@ public class RealtimeJob {
         String checkpointDir = args.length > 2
                 ? args[2]
                 : Paths.get(outDir, "checkpoint-session").toString();
+        String inputDir = System.getenv().getOrDefault(
+                "TAOBAO_STREAM_DIR",
+                Paths.get(outDir, "stream-input").toString()
+        );
+        if (inputDir.startsWith("/")) {
+            inputDir = "file://" + inputDir;
+        }
         if (checkpointDir.startsWith("/")) {
             checkpointDir = "file://" + checkpointDir;
         }
@@ -69,6 +83,9 @@ public class RealtimeJob {
                 .getOrCreate();
         spark.sparkContext().setLogLevel("WARN");
         spark.conf().set("spark.sql.shuffle.partitions", "4");
+        HBaseRestSink hbaseSink = new HBaseRestSink(
+                System.getenv().getOrDefault("HBASE_REST_URL", "http://localhost:8086")
+        );
 
         GBTClassificationModel model = GBTClassificationModel.load(modelPath);
         StructType schema = new StructType()
@@ -79,9 +96,9 @@ public class RealtimeJob {
                 .add("ts", "long");
 
         Dataset<Row> events = spark.readStream()
-                .format("socket")
-                .option("host", "localhost")
-                .option("port", 9999)
+                .format("text")
+                .option("path", inputDir)
+                .option("maxFilesPerTrigger", "500")
                 .load()
                 .select(from_json(col("value"), schema).as("event"))
                 .select("event.*");
@@ -107,7 +124,7 @@ public class RealtimeJob {
                 .foreachBatch((Dataset<SessionSnapshot> batch, Long batchId) -> {
                     Dataset<Row> rows = batch.toDF();
                     if (!rows.isEmpty()) {
-                        handleBatch(rows, model, outDir);
+                        handleBatch(rows, model, outDir, hbaseSink);
                     }
                 })
                 .trigger(Trigger.ProcessingTime("5 seconds"))
@@ -151,12 +168,16 @@ public class RealtimeJob {
             String behavior = event.getString(3);
             if ("pv".equals(behavior)) {
                 state.deltaPv++;
+                state.sessionPvCnt++;
             } else if ("cart".equals(behavior)) {
                 state.deltaCart++;
+                state.sessionCartCnt++;
             } else if ("fav".equals(behavior)) {
                 state.deltaFav++;
+                state.sessionFavCnt++;
             } else if ("buy".equals(behavior)) {
                 state.deltaBuy++;
+                state.sessionBuyCnt++;
             }
 
             if (state.prefixObserved < PREFIX_EVENTS) {
@@ -185,7 +206,7 @@ public class RealtimeJob {
 
         state.batchCount++;
         groupState.update(state);
-        groupState.setTimeoutDuration("35 minutes");
+        groupState.setTimeoutDuration("24 hours");
         return java.util.Collections.singletonList(
                 SessionSnapshot.from(userId, state, becameEligible)
         ).iterator();
@@ -194,7 +215,8 @@ public class RealtimeJob {
     private static void handleBatch(
             Dataset<Row> rawBatch,
             GBTClassificationModel model,
-            String outDir
+            String outDir,
+            HBaseRestSink hbaseSink
     ) {
         Dataset<Row> batch = rawBatch.selectExpr(
                 "userId AS user_id",
@@ -221,7 +243,12 @@ public class RealtimeJob {
                 "weekday AS weekday",
                 "cartViewRatio AS cart_view_ratio",
                 "favViewRatio AS fav_view_ratio",
-                "viewPerItem AS view_per_item"
+                "viewPerItem AS view_per_item",
+                "priorSessionCount AS prior_session_count",
+                "priorBuyCnt AS prior_buy_cnt",
+                "priorCartCnt AS prior_cart_cnt",
+                "priorViewCnt AS prior_view_cnt",
+                "priorBuyRate AS prior_buy_rate"
         );
 
         Row aggregate = batch.agg(
@@ -273,22 +300,22 @@ public class RealtimeJob {
                             "fav_cnt"
                     )
                     .orderBy(col("score").desc());
+            List<ScoreRecord> batchScores = new ArrayList<>();
             for (Row row : scored.collectAsList()) {
                 String sessionId = row.getString(1);
-                SCORE_CACHE.put(
+                ScoreRecord record = new ScoreRecord(
+                        row.getLong(0),
                         sessionId,
-                        new ScoreRecord(
-                                row.getLong(0),
-                                sessionId,
-                                row.getDouble(2),
-                                row.getLong(3),
-                                row.getLong(4),
-                                row.getLong(5),
-                                row.getLong(6),
-                                row.getLong(7),
-                                row.getLong(8)
-                        )
+                        row.getDouble(2),
+                        row.getLong(3),
+                        row.getLong(4),
+                        row.getLong(5),
+                        row.getLong(6),
+                        row.getLong(7),
+                        row.getLong(8)
                 );
+                SCORE_CACHE.put(sessionId, record);
+                batchScores.add(record);
             }
             while (SCORE_CACHE.size() > MAX_CACHED_SCORES) {
                 Iterator<String> iterator = SCORE_CACHE.keySet().iterator();
@@ -297,6 +324,7 @@ public class RealtimeJob {
                     iterator.remove();
                 }
             }
+            HBASE_CONNECTED = hbaseSink.writeAll(batchScores);
         }
 
         List<ScoreRecord> topScores = new ArrayList<>(SCORE_CACHE.values());
@@ -309,7 +337,7 @@ public class RealtimeJob {
         String metrics = String.format(
                 "{\"updated\":\"%s\",\"events\":%d,\"users\":%d,\"pv\":%d,\"cart\":%d,"
                         + "\"fav\":%d,\"buy\":%d,\"cart_rate\":%.4f,\"buy_rate\":%.4f,"
-                        + "\"stateful\":true,\"history\":[%s]}",
+                        + "\"stateful\":true,\"hbase\":%s,\"history\":[%s]}",
                 time,
                 events,
                 users,
@@ -319,6 +347,7 @@ public class RealtimeJob {
                 buy,
                 cartRate,
                 buyRate,
+                HBASE_CONNECTED,
                 String.join(",", HISTORY)
         );
         writeFile(Paths.get(outDir, "metrics.json"), metrics);
@@ -358,6 +387,14 @@ public class RealtimeJob {
         private long deltaCart;
         private long deltaFav;
         private long deltaBuy;
+        private long sessionPvCnt;
+        private long sessionCartCnt;
+        private long sessionFavCnt;
+        private long sessionBuyCnt;
+        private long completedSessionCount;
+        private long historyBuyCnt;
+        private long historyCartCnt;
+        private long historyViewCnt;
         private long batchCount;
         private int prefixObserved;
         private long prefixStartTs;
@@ -380,11 +417,22 @@ public class RealtimeJob {
         private double cartViewRatio;
         private double favViewRatio;
         private double viewPerItem;
+        private long priorSessionCount;
+        private long priorBuyCnt;
+        private long priorCartCnt;
+        private long priorViewCnt;
+        private double priorBuyRate;
 
         public UserSessionState() {
         }
 
         void reset(long timestamp) {
+            if (sessionStartTs != 0) {
+                completedSessionCount++;
+                historyBuyCnt += sessionBuyCnt;
+                historyCartCnt += sessionCartCnt;
+                historyViewCnt += sessionPvCnt;
+            }
             sessionStartTs = timestamp;
             lastEventTs = timestamp;
             totalEventCount = 0;
@@ -393,6 +441,10 @@ public class RealtimeJob {
             deltaCart = 0;
             deltaFav = 0;
             deltaBuy = 0;
+            sessionPvCnt = 0;
+            sessionCartCnt = 0;
+            sessionFavCnt = 0;
+            sessionBuyCnt = 0;
             batchCount = 0;
             prefixObserved = 0;
             prefixStartTs = 0;
@@ -419,6 +471,11 @@ public class RealtimeJob {
             cartViewRatio = cartCnt * 1.0 / Math.max(viewCnt, 1);
             favViewRatio = favCnt * 1.0 / Math.max(viewCnt, 1);
             viewPerItem = viewCnt * 1.0 / Math.max(uniqueItems, 1);
+            priorSessionCount = completedSessionCount;
+            priorBuyCnt = historyBuyCnt;
+            priorCartCnt = historyCartCnt;
+            priorViewCnt = historyViewCnt;
+            priorBuyRate = priorBuyCnt * 1.0 / Math.max(priorSessionCount, 1);
         }
 
         private static long hourOf(long timestamp) {
@@ -461,6 +518,11 @@ public class RealtimeJob {
         private double cartViewRatio;
         private double favViewRatio;
         private double viewPerItem;
+        private long priorSessionCount;
+        private long priorBuyCnt;
+        private long priorCartCnt;
+        private long priorViewCnt;
+        private double priorBuyRate;
 
         public SessionSnapshot() {
         }
@@ -492,6 +554,11 @@ public class RealtimeJob {
             snapshot.cartViewRatio = state.cartViewRatio;
             snapshot.favViewRatio = state.favViewRatio;
             snapshot.viewPerItem = state.viewPerItem;
+            snapshot.priorSessionCount = state.priorSessionCount;
+            snapshot.priorBuyCnt = state.priorBuyCnt;
+            snapshot.priorCartCnt = state.priorCartCnt;
+            snapshot.priorViewCnt = state.priorViewCnt;
+            snapshot.priorBuyRate = state.priorBuyRate;
             return snapshot;
         }
 
@@ -545,6 +612,102 @@ public class RealtimeJob {
         public void setFavViewRatio(double favViewRatio) { this.favViewRatio = favViewRatio; }
         public double getViewPerItem() { return viewPerItem; }
         public void setViewPerItem(double viewPerItem) { this.viewPerItem = viewPerItem; }
+        public long getPriorSessionCount() { return priorSessionCount; }
+        public void setPriorSessionCount(long priorSessionCount) { this.priorSessionCount = priorSessionCount; }
+        public long getPriorBuyCnt() { return priorBuyCnt; }
+        public void setPriorBuyCnt(long priorBuyCnt) { this.priorBuyCnt = priorBuyCnt; }
+        public long getPriorCartCnt() { return priorCartCnt; }
+        public void setPriorCartCnt(long priorCartCnt) { this.priorCartCnt = priorCartCnt; }
+        public long getPriorViewCnt() { return priorViewCnt; }
+        public void setPriorViewCnt(long priorViewCnt) { this.priorViewCnt = priorViewCnt; }
+        public double getPriorBuyRate() { return priorBuyRate; }
+        public void setPriorBuyRate(double priorBuyRate) { this.priorBuyRate = priorBuyRate; }
+    }
+
+    private static class HBaseRestSink implements Serializable {
+        private final String baseUrl;
+
+        HBaseRestSink(String baseUrl) {
+            this.baseUrl = baseUrl.replaceAll("/+$", "");
+        }
+
+        boolean writeAll(List<ScoreRecord> records) {
+            try {
+                long updatedAt = System.currentTimeMillis();
+                for (ScoreRecord record : records) {
+                    String hbaseRow = String.format(
+                            "%013d-%s",
+                            Long.MAX_VALUE - updatedAt,
+                            record.session
+                    );
+                    String payload = String.format(
+                            "{\"Row\":[{\"key\":\"%s\",\"Cell\":["
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"},"
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"},"
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"},"
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"},"
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"},"
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"},"
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"},"
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"},"
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"},"
+                                    + "{\"column\":\"%s\",\"$\":\"%s\"}"
+                                    + "]}]}",
+                            encode(hbaseRow),
+                            encode("score:session_id"), encode(record.session),
+                            encode("score:probability"), encode(Double.toString(record.score)),
+                            encode("score:prediction_ts"), encode(Long.toString(record.predictionTs)),
+                            encode("score:event_count"), encode(Long.toString(record.eventCount)),
+                            encode("score:batches"), encode(Long.toString(record.batches)),
+                            encode("score:updated_at"), encode(Long.toString(updatedAt)),
+                            encode("score:user_id"), encode(Long.toString(record.user)),
+                            encode("score:view_count"), encode(Long.toString(record.viewCount)),
+                            encode("score:cart_count"), encode(Long.toString(record.cartCount)),
+                            encode("score:fav_count"), encode(Long.toString(record.favCount))
+                    );
+                    putRow(hbaseRow, payload);
+                }
+                return true;
+            } catch (IOException error) {
+                System.err.println("HBase REST write failed: " + error.getMessage());
+                return false;
+            }
+        }
+
+        private void putRow(String rowKey, String payload) throws IOException {
+            String url = String.format(
+                    "%s/taobao_realtime_session/%s",
+                    baseUrl,
+                    encodePath(rowKey)
+            );
+            HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setRequestMethod("PUT");
+            connection.setConnectTimeout(1500);
+            connection.setReadTimeout(1500);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setRequestProperty("Accept", "application/json");
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(payload.getBytes(StandardCharsets.UTF_8));
+            }
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("HTTP " + status + " for row " + rowKey);
+            }
+            connection.disconnect();
+        }
+
+        private String encode(String value) {
+            return Base64.getEncoder()
+                    .encodeToString(value.getBytes(StandardCharsets.UTF_8));
+        }
+
+        private String encodePath(String value) {
+            return encode(value)
+                    .replace("+", "%2B")
+                    .replace("/", "%2F")
+                    .replace("=", "%3D");
+        }
     }
 
     private static class ScoreRecord {

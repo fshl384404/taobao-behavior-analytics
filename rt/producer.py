@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""模拟实时行为流：从 clean.csv 取 12-04 的事件，按 JSON 行发到 socket"""
+"""模拟实时行为流：把 clean.csv 的事件逐条原子写入文件流目录。"""
 import json
 import os
-import socket
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CSV = os.environ.get("TAOBAO_CSV", str(ROOT / "data" / "clean.csv"))
-HOST = os.environ.get("TAOBAO_SOCKET_HOST", "0.0.0.0")
-PORT = int(os.environ.get("TAOBAO_SOCKET_PORT", "9999"))
+STREAM_DIR = Path(os.environ.get(
+    "TAOBAO_STREAM_DIR",
+    str(ROOT / "rt" / "stream-input"),
+))
 DELAY = float(sys.argv[1]) if len(sys.argv) > 1 else 0.05
 
 
@@ -39,27 +40,25 @@ def load_events(limit=30000):
 def main():
     events = load_events()
     events.sort(key=lambda event: event["ts"])
+    STREAM_DIR.mkdir(parents=True, exist_ok=True)
     print("待发送事件:", len(events), flush=True)
-
-    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    srv.bind((HOST, PORT))
-    srv.listen(1)
-    print("等待 Spark 连接 %s:%d ..." % (HOST, PORT), flush=True)
-    conn, addr = srv.accept()
-    print("已连接:", addr, flush=True)
+    print("文件流目录:", STREAM_DIR, flush=True)
 
     sent = 0
+    run_id = f"{time.time_ns()}-{os.getpid()}"
     while True:
-        for ev in events:
-            try:
-                conn.sendall((json.dumps(ev) + "\n").encode("utf-8"))
-            except OSError:
-                print("连接断开，退出", flush=True)
-                return
+        for index, ev in enumerate(events):
+            name = f"{run_id}-{index:08d}.json"
+            temporary = STREAM_DIR / f".{name}.tmp"
+            target = STREAM_DIR / name
+            temporary.write_text(
+                json.dumps(ev, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            os.replace(temporary, target)
             sent += 1
             if sent % 1000 == 0:
-                print("已发送:", sent, flush=True)
+                print("已写入:", sent, flush=True)
             time.sleep(DELAY)
 
 

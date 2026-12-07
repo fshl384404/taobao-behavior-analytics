@@ -65,17 +65,28 @@ public class RfmSegmentation {
         Dataset<Row> rfm = events.groupBy("user_id")
                 .agg(
                         max("ts").as("last_ts"),
-                        sum(when(col("behavior_type").equalTo("buy"), 1).otherwise(0)).as("frequency")
+                        sum(when(col("behavior_type").equalTo("buy"), 1).otherwise(0)).as("frequency"),
+                        countDistinct(
+                                when(col("behavior_type").equalTo("buy"), col("item_id"))
+                        ).as("monetary")
                 )
-                .withColumn("monetary", col("frequency"))
                 .withColumn(
                         "recency_days",
                         round(lit(referenceTs).minus(col("last_ts")).divide(86_400.0), 4)
                 )
-                .select("user_id", "recency_days", "frequency", "monetary");
+                .withColumn("log_frequency", log1p(col("frequency")))
+                .withColumn("log_monetary", log1p(col("monetary")))
+                .select(
+                        "user_id",
+                        "recency_days",
+                        "frequency",
+                        "monetary",
+                        "log_frequency",
+                        "log_monetary"
+                );
 
         VectorAssembler assembler = new VectorAssembler()
-                .setInputCols(new String[]{"recency_days", "frequency", "monetary"})
+                .setInputCols(new String[]{"recency_days", "log_frequency", "log_monetary"})
                 .setOutputCol("features");
         StandardScaler scaler = new StandardScaler()
                 .setInputCol("features")
@@ -206,7 +217,7 @@ public class RfmSegmentation {
                 .append(totalUsers)
                 .append(",\"silhouette\":")
                 .append(number(silhouette))
-                .append(",\"features\":[\"recency_days\",\"frequency\",\"monetary\"],");
+                .append(",\"features\":[\"recency_days\",\"log_frequency\",\"log_monetary\"],");
         json.append("\"segments\":[");
         for (int index = 0; index < segments.size(); index++) {
             Segment segment = segments.get(index);

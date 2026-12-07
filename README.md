@@ -14,7 +14,13 @@ end-to-end offline and streaming analytics workflow.
   each prediction timestamp and the label uses only later purchase behavior.
 - Maintain real-time session state across micro-batches and score each session
   once after its eighth behavior event.
+- Recover incomplete sessions and source offsets from Spark Checkpoint after a
+  job restart.
+- Build historical user features from earlier sessions and validate the model
+  with rolling time splits.
+- Evaluate probability calibration, Brier Score and six decision thresholds.
 - Score current streaming micro-batch user aggregates with the trained GBT model.
+- Persist real-time session scores to HBase through the HBase REST API.
 - Display live metrics, offline analysis, model evaluation and query tools in a six-page web application.
 - Preserve explorer filters, sorting and pagination in the page URL.
 - Show session feature values and reconstructed event paths in a drill-down drawer.
@@ -32,12 +38,14 @@ HDFS + Hive
     |
     +-- Session features --> Spark ML --> GBT model
     |
-    +-- Optional batch export ------> HBase profile tables
+    +-- Session scores -------------> HBase real-time table
 
-Socket event stream
+JSON file event stream
     |
     v
 Spark Structured Streaming --> metrics.json / scores.json --> Flask
+    |                                      |
+    +--> Spark Checkpoint                  +--> HBase REST reader
 ```
 
 ## Technology Stack
@@ -48,7 +56,7 @@ Spark Structured Streaming --> metrics.json / scores.json --> Flask
 | Hadoop | 3.3.6 | HDFS and YARN |
 | Hive | 3.1.3 | Offline analytical tables |
 | Spark | 3.4.4 | Feature generation, ML and Structured Streaming |
-| HBase | 2.5.15 | Optional batch profile and session-score storage |
+| HBase | 2.5.15 | Real-time session-score storage |
 | Python | 3 | Data generation and Flask application |
 | ECharts | Local bundle | Browser charts |
 
@@ -76,6 +84,9 @@ Spark Structured Streaming --> metrics.json / scores.json --> Flask
 │   ├── build_session_details.py
 │   ├── run_rfm.sh
 │   ├── run_realtime.sh
+│   ├── init_hbase_realtime.sh
+│   ├── reset_realtime_state.sh
+│   ├── test_checkpoint_recovery.sh
 │   ├── start_flask.sh
 │   ├── restart_demo.sh
 │   └── check_dashboard.sh
@@ -105,17 +116,23 @@ The scripts use these optional environment variables:
 | `OFFLINE_DIR` | `output/` relative to the project root |
 | `ML_DIR` | `ml/` relative to the project root |
 | `TAOBAO_CSV` | `data/clean.csv` relative to the project root |
-| `TAOBAO_SOCKET_HOST` | `0.0.0.0` |
-| `TAOBAO_SOCKET_PORT` | `9999` |
+| `TAOBAO_STREAM_DIR` | `rt/stream-input` relative to the project root |
+| `HBASE_REST_URL` | `http://localhost:8086` |
+| `HBASE_SESSION_TABLE` | `taobao_realtime_session` |
 
 ## Run
 
-Start Hadoop, HBase, the Socket producer, Spark Streaming and Flask:
+Start Hadoop, HBase, the file-stream producer, Spark Streaming and Flask:
 
 ```bash
 cd ~/code/hadoop-lab/taobao
 bash scripts/restart_demo.sh
 ```
+
+The producer writes each event to a temporary file and atomically renames it
+to a JSON file. Spark starts first and consumes only files that appear after
+the file source is initialized. This ordering prevents startup events from
+being skipped.
 
 Open:
 
@@ -160,15 +177,16 @@ JSON endpoints:
 /api/model
 /api/explorer
 /api/session/<user_id>/<session_no>
+/api/hbase/sessions
 /api/health
 ```
 
 ## Model Results
 
-| Model | AUC | Accuracy | F1 |
-| --- | ---: | ---: | ---: |
-| Logistic Regression | 0.6194 | 0.6154 | 0.7022 |
-| Gradient-Boosted Trees | 0.6176 | 0.6206 | 0.7064 |
+| Model | AUC | Accuracy | Precision | Recall | F1 | PR-AUC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Logistic Regression | 0.6630 | 0.6945 | 0.1380 | 0.5222 | 0.2183 | 0.1521 |
+| Gradient-Boosted Trees | 0.6469 | 0.7079 | 0.1352 | 0.4775 | 0.2108 | 0.1449 |
 
 Point-in-time dataset:
 
@@ -178,25 +196,58 @@ Point-in-time dataset:
 - Test samples: 49,880
 - Prediction time: after the first 8 events in a 30-minute session
 
-The lower AUC is expected after removing features from after the prediction
-point. It measures future purchase prediction rather than full-session
-classification.
+The model uses only behavior before the prediction point. Historical features
+include previous session count, purchases, carts, views and purchase rate.
+Two rolling time folds produce AUC values of `0.6542` and `0.6469`.
+
+GBT reaches a Brier Score of `0.197013`. The dashboard exposes thresholds from
+`0.3` to `0.8`; the default `0.5` threshold has precision `0.1352`, recall
+`0.4775` and F1 `0.2108`.
 
 The current implementation is a single-node demonstration environment. The
 streaming scorer maintains user sessions across micro-batches with
-`flatMapGroupsWithState`, scores once after the eighth event, and stores state in
-a local Spark checkpoint. The Flask development server is intended for local
-demonstration rather than production deployment.
+`flatMapGroupsWithState`, scores once after the eighth event, and stores state
+and file-source offsets in a local Spark checkpoint. The Flask development
+server is intended for local demonstration rather than production deployment.
 
-The RFM KMeans model uses `k=4`, random seed `42`, and standardized R/F/M
-features. The generated segmentation JSON includes cluster summaries and up to
-100 sampled users per cluster.
+Checkpoint recovery can be tested without a second Kafka installation:
 
-| RFM Segment | Users | Share | Avg. Recency | Avg. Frequency |
-| --- | ---: | ---: | ---: | ---: |
-| High-value users | 2,763 | 5.59% | 2.10 days | 9.86 |
-| Active users | 16,916 | 34.25% | 2.07 days | 3.23 |
-| Potential users | 21,207 | 42.93% | 2.06 days | 0.42 |
-| Churn-risk users | 8,510 | 17.23% | 2.62 days | 1.06 |
+```bash
+bash scripts/test_checkpoint_recovery.sh
+```
 
-Silhouette score: `0.4979`.
+The test commits a seven-event partial session, stops Spark, sends the eighth
+event and restarts from the same checkpoint. A successful run reports a batch
+number above zero and a prediction for user `990000001`.
+
+Use `bash scripts/reset_realtime_state.sh` only when intentionally discarding
+the checkpoint, stream input, generated real-time scores and HBase session rows.
+
+## HBase
+
+The real-time job writes each eligible session to the
+`taobao_realtime_session` table with row key
+`inverted-updated-at-session-id`. The `score` column family stores session ID,
+prediction, event counts and model feature values.
+
+```bash
+bash scripts/init_hbase_realtime.sh
+curl -s http://localhost:8086/taobao_realtime_session/schema
+```
+
+The Flask endpoint `GET /api/hbase/sessions` opens a short REST scanner, reads
+the latest scored sessions and closes the scanner.
+
+The RFM KMeans model uses `k=4`, random seed `42`, and `log1p`-transformed,
+standardized R/F/M features. Frequency is purchase count. Monetary value is a
+proxy based on the number of distinct purchased items, so it is no longer a
+copy of Frequency.
+
+| RFM Segment | Users | Share | Avg. R | Avg. F | Avg. M |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| High-value users | 13,279 | 26.88% | 2.10 days | 5.21 | 4.95 |
+| Active users | 18,128 | 36.70% | 2.10 days | 1.46 | 1.42 |
+| Potential users | 14,648 | 29.65% | 2.12 days | 0.00 | 0.00 |
+| Churn-risk users | 3,341 | 6.76% | 2.90 days | 1.22 | 1.18 |
+
+Silhouette score: `0.6032`.

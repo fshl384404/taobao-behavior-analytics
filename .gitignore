@@ -10,6 +10,7 @@ rt/*.log
 rt/metrics.json
 rt/scores.json
 rt/checkpoint-session/
+rt/stream-input/
 
 # Python and editor caches
 __pycache__/

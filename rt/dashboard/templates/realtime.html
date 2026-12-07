@@ -61,6 +61,26 @@
 
 <section class="page-section">
   <div class="section-heading">
+    <h2>HBase 持久化会话</h2>
+    <div class="chart-tools">
+      <span class="section-note" id="hbase-state">读取 HBase 状态</span>
+      <span class="range-tag" id="hbase-table">taobao_realtime_session</span>
+    </div>
+  </div>
+  <div class="data-surface">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr><th>用户 ID</th><th>会话 ID</th><th>预测购买概率</th><th class="numeric">建模行为数</th><th class="numeric">累计批次</th><th class="numeric">写入时间</th></tr>
+        </thead>
+        <tbody id="hbase-sessions"><tr><td colspan="6" class="empty-cell">等待 HBase 写入结果</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="page-section">
+  <div class="section-heading">
     <h2>最近批次</h2>
     <p>每个条目对应一次 Spark 微批处理。</p>
   </div>
@@ -190,6 +210,39 @@
       `).join('');
     }
 
+    function renderHbase(data) {
+      const state = document.getElementById('hbase-state');
+      const table = document.getElementById('hbase-table');
+      const body = document.getElementById('hbase-sessions');
+      if (data.table) table.textContent = data.table;
+      if (!data.connected) {
+        state.textContent = 'HBase REST 不可用';
+        body.innerHTML = '<tr><td colspan="6" class="empty-cell">未能读取 HBase 会话表</td></tr>';
+        return;
+      }
+      const rows = data.rows || [];
+      state.textContent = `已读取 ${App.number(rows.length)} 条会话评分`;
+      body.innerHTML = rows.map(row => `
+        <tr title="${App.escape(row.row_key)}">
+          <td class="id">${App.escape(row.user_id)}</td>
+          <td class="id">${App.escape(row.session_id || '--')}</td>
+          <td><span class="score-value">${App.percent(row.probability)}</span></td>
+          <td class="numeric">${App.number(row.event_count)}</td>
+          <td class="numeric">${App.number(row.batches)}</td>
+          <td class="numeric">${App.escape(row.updated_at || '--')}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="empty-cell">HBase 中尚无会话评分</td></tr>';
+    }
+
+    async function loadHbase() {
+      try {
+        const data = await App.getJson('/api/hbase/sessions');
+        renderHbase(data);
+      } catch (error) {
+        renderHbase({ connected: false });
+      }
+    }
+
     async function load() {
       try {
         const data = await App.getJson('/api/realtime');
@@ -223,7 +276,9 @@
 
     window.addEventListener('behaviorchange', () => renderBehavior(latestMetrics));
     load();
+    loadHbase();
     setInterval(load, 2000);
+    setInterval(loadHbase, 5000);
     window.addEventListener('resize', () => { trendChart?.resize(); behaviorChart?.resize(); });
   })();
 </script>

@@ -1,19 +1,19 @@
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import org.apache.spark.ml.classification.GBTClassificationModel;
 import org.apache.spark.ml.classification.GBTClassifier;
 import org.apache.spark.ml.classification.LogisticRegression;
 import org.apache.spark.ml.classification.LogisticRegressionModel;
 import org.apache.spark.ml.evaluation.BinaryClassificationEvaluator;
-import org.apache.spark.ml.evaluation.MulticlassClassificationEvaluator;
 import org.apache.spark.ml.feature.VectorAssembler;
 import org.apache.spark.ml.linalg.Vector;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
 
-import static org.apache.spark.sql.functions.col;
-import static org.apache.spark.sql.functions.when;
+import static org.apache.spark.sql.functions.*;
 import static org.apache.spark.ml.functions.vector_to_array;
 
 /**
@@ -24,8 +24,11 @@ public class TrainModel {
     private static final String[] FEATURES = {
         "duration_sec", "view_cnt", "cart_cnt", "fav_cnt",
         "unique_items", "cat_cnt", "start_hour", "weekday",
-        "cart_view_ratio", "fav_view_ratio", "view_per_item"
+        "cart_view_ratio", "fav_view_ratio", "view_per_item",
+        "prior_session_count", "prior_buy_cnt", "prior_cart_cnt",
+        "prior_view_cnt", "prior_buy_rate"
     };
+    private static final double[] THRESHOLDS = {0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
 
     public static void main(String[] args) throws Exception {
         String hdfsRoot = System.getenv().getOrDefault(
@@ -96,7 +99,7 @@ public class TrainModel {
                 .setWeightCol("weight");
         LogisticRegressionModel lrModel = lr.fit(train);
         Dataset<Row> lrPred = lrModel.transform(test);
-        evaluate("逻辑回归", lrPred, FEATURES);
+        evaluate("逻辑回归", lrPred);
 
         Vector lrCoef = lrModel.coefficients();
         System.out.println("LR 系数（按绝对值 Top5）：");
@@ -117,7 +120,88 @@ public class TrainModel {
                 .setWeightCol("weight");
         GBTClassificationModel gbtModel = gbt.fit(train);
         Dataset<Row> gbtPred = gbtModel.transform(test);
-        evaluate("梯度提升树", gbtPred, FEATURES);
+        evaluate("梯度提升树", gbtPred);
+
+        Dataset<Row> gbtScored = gbtPred.withColumn(
+                "score",
+                vector_to_array(col("probability"), "float64").getItem(1)
+        );
+        double brier = gbtScored.agg(
+                avg(pow(col("score").minus(col("label")), 2))
+        ).head().getDouble(0);
+        System.out.printf("Brier=%.6f%n", brier);
+
+        Dataset<Row> calibration = gbtScored
+                .withColumn("score_bucket", floor(col("score").multiply(10)).divide(10))
+                .groupBy("score_bucket")
+                .agg(
+                        avg(col("score")).as("mean_prediction"),
+                        avg(col("label")).as("actual_rate"),
+                        count(lit(1)).as("samples")
+                )
+                .orderBy("score_bucket");
+        for (Row row : calibration.collectAsList()) {
+            System.out.printf(
+                    "CALIBRATION bucket=%.1f predicted=%.4f actual=%.4f samples=%d%n",
+                    row.getDouble(0),
+                    row.getDouble(1),
+                    row.getDouble(2),
+                    row.getLong(3)
+            );
+        }
+
+        for (double threshold : THRESHOLDS) {
+            long tp = gbtScored.filter(
+                    col("score").geq(threshold).and(col("label").equalTo(1.0))
+            ).count();
+            long fp = gbtScored.filter(
+                    col("score").geq(threshold).and(col("label").equalTo(0.0))
+            ).count();
+            long tn = gbtScored.filter(
+                    col("score").lt(threshold).and(col("label").equalTo(0.0))
+            ).count();
+            long fn = gbtScored.filter(
+                    col("score").lt(threshold).and(col("label").equalTo(1.0))
+            ).count();
+            double precision = ratio(tp, tp + fp);
+            double recall = ratio(tp, tp + fn);
+            double f1 = ratio(2 * precision * recall, precision + recall);
+            double accuracy = ratio(tp + tn, tp + fp + tn + fn);
+            System.out.printf(
+                    "THRESHOLD value=%.2f precision=%.4f recall=%.4f "
+                            + "f1=%.4f accuracy=%.4f predicted=%d%n",
+                    threshold,
+                    precision,
+                    recall,
+                    f1,
+                    accuracy,
+                    tp + fp
+            );
+        }
+
+        Dataset<Row> fold1Train = data.filter(
+                col("prediction_ts").lt(unix_timestamp(lit("2017-11-30 00:00:00")))
+        );
+        Dataset<Row> fold1Test = data.filter(
+                col("prediction_ts").geq(unix_timestamp(lit("2017-11-30 00:00:00")))
+                        .and(col("prediction_ts").lt(
+                                unix_timestamp(lit("2017-12-02 00:00:00"))
+                        ))
+        );
+        double fold1Auc = rollingGbtAuc(fold1Train, fold1Test);
+        double fold2Auc = auc(gbtPred);
+        System.out.printf(
+                "ROLLING_FOLD=1 train=%d test=%d auc=%.4f%n",
+                fold1Train.count(),
+                fold1Test.count(),
+                fold1Auc
+        );
+        System.out.printf(
+                "ROLLING_FOLD=2 train=%d test=%d auc=%.4f%n",
+                trainCount,
+                test.count(),
+                fold2Auc
+        );
 
         System.out.println("GBT 特征重要性：");
         Vector fi = gbtModel.featureImportances();
@@ -147,30 +231,64 @@ public class TrainModel {
         spark.stop();
     }
 
-    private static void evaluate(String name, Dataset<Row> pred, String[] features) {
-        BinaryClassificationEvaluator aucEval = new BinaryClassificationEvaluator()
-                .setLabelCol("label")
-                .setRawPredictionCol("rawPrediction")
-                .setMetricName("areaUnderROC");
-        MulticlassClassificationEvaluator accEval = new MulticlassClassificationEvaluator()
-                .setLabelCol("label").setPredictionCol("prediction").setMetricName("accuracy");
-        MulticlassClassificationEvaluator f1Eval = new MulticlassClassificationEvaluator()
-                .setLabelCol("label").setPredictionCol("prediction").setMetricName("f1");
-        MulticlassClassificationEvaluator precEval = new MulticlassClassificationEvaluator()
-                .setLabelCol("label").setPredictionCol("prediction").setMetricName("weightedPrecision");
-        MulticlassClassificationEvaluator recEval = new MulticlassClassificationEvaluator()
-                .setLabelCol("label").setPredictionCol("prediction").setMetricName("weightedRecall");
+    private static void evaluate(String name, Dataset<Row> pred) {
+        BinaryClassificationEvaluator aucEval = aucEvaluator();
 
         double tp = pred.filter(col("label").equalTo(1.0).and(col("prediction").equalTo(1.0))).count();
         double fp = pred.filter(col("label").equalTo(0.0).and(col("prediction").equalTo(1.0))).count();
         double tn = pred.filter(col("label").equalTo(0.0).and(col("prediction").equalTo(0.0))).count();
         double fn = pred.filter(col("label").equalTo(1.0).and(col("prediction").equalTo(0.0))).count();
+        double accuracy = ratio(tp + tn, tp + fp + tn + fn);
+        double precision = ratio(tp, tp + fp);
+        double recall = ratio(tp, tp + fn);
+        double f1 = ratio(2 * precision * recall, precision + recall);
+        double prAuc = new BinaryClassificationEvaluator()
+                .setLabelCol("label")
+                .setRawPredictionCol("rawPrediction")
+                .setMetricName("areaUnderPR")
+                .evaluate(pred);
 
         System.out.println();
         System.out.println("========== " + name + " ==========");
         System.out.printf("AUC=%.4f  Accuracy=%.4f  F1=%.4f  Precision=%.4f  Recall=%.4f%n",
-                aucEval.evaluate(pred), accEval.evaluate(pred), f1Eval.evaluate(pred),
-                precEval.evaluate(pred), recEval.evaluate(pred));
+                aucEval.evaluate(pred), accuracy, f1, precision, recall);
+        System.out.printf("PR_AUC=%.4f%n", prAuc);
         System.out.printf("混淆矩阵: TP=%.0f FP=%.0f TN=%.0f FN=%.0f%n", tp, fp, tn, fn);
+    }
+
+    private static double rollingGbtAuc(Dataset<Row> trainRaw, Dataset<Row> testRaw) {
+        long trainCount = trainRaw.count();
+        long trainPositive = trainRaw.filter(col("label").equalTo(1.0)).count();
+        long trainNegative = trainCount - trainPositive;
+        double positiveWeight = trainCount / (2.0 * Math.max(trainPositive, 1));
+        double negativeWeight = trainCount / (2.0 * Math.max(trainNegative, 1));
+        Dataset<Row> train = trainRaw.withColumn(
+                "weight",
+                when(col("label").equalTo(1.0), positiveWeight).otherwise(negativeWeight)
+        );
+        GBTClassificationModel model = new GBTClassifier()
+                .setMaxDepth(5)
+                .setMaxIter(50)
+                .setStepSize(0.1)
+                .setLabelCol("label")
+                .setFeaturesCol("features")
+                .setWeightCol("weight")
+                .fit(train);
+        return auc(model.transform(testRaw));
+    }
+
+    private static double auc(Dataset<Row> predictions) {
+        return aucEvaluator().evaluate(predictions);
+    }
+
+    private static BinaryClassificationEvaluator aucEvaluator() {
+        return new BinaryClassificationEvaluator()
+                .setLabelCol("label")
+                .setRawPredictionCol("rawPrediction")
+                .setMetricName("areaUnderROC");
+    }
+
+    private static double ratio(double numerator, double denominator) {
+        return denominator == 0 ? 0 : numerator / denominator;
     }
 }

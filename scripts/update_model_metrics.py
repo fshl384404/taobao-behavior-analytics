@@ -27,6 +27,11 @@ FEATURE_LABELS = {
     "cart_cnt": "预测时点前的加购次数",
     "view_cnt": "预测时点前的浏览次数",
     "fav_cnt": "预测时点前的收藏次数",
+    "prior_session_count": "当前会话前的历史会话数",
+    "prior_buy_cnt": "当前会话前的历史购买次数",
+    "prior_cart_cnt": "当前会话前的历史加购次数",
+    "prior_view_cnt": "当前会话前的历史浏览次数",
+    "prior_buy_rate": "当前会话前的历史购买率",
 }
 
 
@@ -50,11 +55,12 @@ def main():
         r"Precision=([\d.]+)\s+Recall=([\d.]+)",
         text,
     )
+    pr_auc_rows = re.findall(r"PR_AUC=([\d.]+)", text)
     confusion_rows = re.findall(
         r"混淆矩阵: TP=(\d+) FP=(\d+) TN=(\d+) FN=(\d+)",
         text,
     )
-    if len(metric_rows) < 2 or len(confusion_rows) < 2:
+    if len(metric_rows) < 2 or len(pr_auc_rows) < 2 or len(confusion_rows) < 2:
         raise ValueError("训练日志中缺少完整模型指标")
 
     feature_block = require(
@@ -69,6 +75,47 @@ def main():
             "importance": float(score),
         }
         for name, score in re.findall(r"^\s+(\w+)\s+([\d.]+)$", feature_block, re.MULTILINE)
+    ]
+    brier = float(require(r"Brier=([\d.]+)", text, "Brier Score").group(1))
+    calibration = [
+        {
+            "bucket": float(bucket),
+            "predicted": float(predicted),
+            "actual": float(actual),
+            "samples": int(samples),
+        }
+        for bucket, predicted, actual, samples in re.findall(
+            r"CALIBRATION bucket=([\d.]+) predicted=([\d.]+) "
+            r"actual=([\d.]+) samples=(\d+)",
+            text,
+        )
+    ]
+    thresholds = [
+        {
+            "threshold": float(threshold),
+            "precision": float(precision),
+            "recall": float(recall),
+            "f1": float(f1),
+            "accuracy": float(accuracy),
+            "predicted": int(predicted),
+        }
+        for threshold, precision, recall, f1, accuracy, predicted in re.findall(
+            r"THRESHOLD value=([\d.]+) precision=([\d.]+) recall=([\d.]+) "
+            r"f1=([\d.]+) accuracy=([\d.]+) predicted=(\d+)",
+            text,
+        )
+    ]
+    rolling = [
+        {
+            "fold": int(fold),
+            "train": int(train),
+            "test": int(test),
+            "auc": float(fold_auc),
+        }
+        for fold, train, test, fold_auc in re.findall(
+            r"ROLLING_FOLD=(\d+) train=(\d+) test=(\d+) auc=([\d.]+)",
+            text,
+        )
     ]
 
     total = int(summary.group(1))
@@ -89,6 +136,7 @@ def main():
             "f1": values[2],
             "precision": values[3],
             "recall": values[4],
+            "pr_auc": float(pr_auc_rows[index]),
             "confusion": {
                 "tp": confusion[0],
                 "fp": confusion[1],
@@ -101,7 +149,7 @@ def main():
         int(confusion_rows[1][0]) + int(confusion_rows[1][3])
     ) / max(test, 1)
     output = {
-        "version": "Point-in-Time GBT v1.0",
+        "version": "Point-in-Time GBT v1.1",
         "dataset": {
             "samples": total,
             "positive": positive,
@@ -121,13 +169,17 @@ def main():
             model(0, "逻辑回归", "LR"),
             model(1, "梯度提升树", "GBT"),
         ],
+        "brier_score": brier,
+        "calibration": calibration,
+        "thresholds": thresholds,
+        "rolling_validation": rolling,
         "features": features,
         "notes": [
             "每个会话只生成一个预测样本，预测时点为会话第 8 个行为之后。",
             "特征只使用预测时点之前的行为。",
             "标签表示预测时点之后、同一会话内是否发生购买。",
             "训练集使用 2017-11-25 至 12-01 的预测样本，测试集使用 12-02 至 12-03。",
-            "预测概率用于排序，尚未进行概率校准。",
+            "页面展示校准曲线与 Brier Score；预测概率仍使用原模型输出。",
         ],
     }
     OUTPUT_PATH.write_text(

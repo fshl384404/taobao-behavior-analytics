@@ -23,6 +23,7 @@
       <thead><tr><th>指标</th><th>逻辑回归 LR</th><th>梯度提升树 GBT</th></tr></thead>
       <tbody>
         <tr><th>AUC</th><td id="lr-auc">--</td><td id="gbt-auc">--</td></tr>
+        <tr><th>PR-AUC</th><td id="lr-pr-auc">--</td><td id="gbt-pr-auc">--</td></tr>
         <tr><th>Accuracy</th><td id="lr-accuracy">--</td><td id="gbt-accuracy">--</td></tr>
         <tr><th>F1</th><td id="lr-f1">--</td><td id="gbt-f1">--</td></tr>
         <tr><th>Precision</th><td id="lr-precision">--</td><td id="gbt-precision">--</td></tr>
@@ -54,6 +55,29 @@
         <tbody>
           <tr><th>购买</th><td class="correct"><span id="conf-tp">--</span><small>TP</small></td><td><span id="conf-fn">--</span><small>FN</small></td></tr>
           <tr><th>未购买</th><td><span id="conf-fp">--</span><small>FP</small></td><td class="correct"><span id="conf-tn">--</span><small>TN</small></td></tr>
+        </tbody>
+      </table>
+    </article>
+  </div>
+</section>
+
+<section class="page-section">
+  <div class="section-heading">
+    <h2>概率校准与阈值</h2>
+    <p id="brier-note">Brier Score：--</p>
+  </div>
+  <div class="grid-12">
+    <article class="col-7 data-surface">
+      <div class="chart chart-lg" id="calibrationChart" role="img" aria-label="预测概率校准曲线"></div>
+    </article>
+    <article class="col-5 data-surface">
+      <div class="window-summary-header">
+        <strong>GBT 阈值评估</strong>
+        <select id="threshold-select" class="segmented-select" aria-label="选择预测阈值"></select>
+      </div>
+      <table class="definition-table">
+        <tbody id="threshold-summary">
+          <tr><td colspan="2" class="empty-cell">正在读取阈值结果</td></tr>
         </tbody>
       </table>
     </article>
@@ -126,9 +150,10 @@
     const comparisonChart = App.createChart('comparisonChart');
     const featureChart = App.createChart('featureChart');
     const segmentChart = App.createChart('rfmScatter');
+    const calibrationChart = App.createChart('calibrationChart');
 
     function setMetric(prefix, model) {
-      ['auc', 'accuracy', 'f1', 'precision', 'recall'].forEach(key => {
+      ['auc', 'pr_auc', 'accuracy', 'f1', 'precision', 'recall'].forEach(key => {
         const node = document.getElementById(`${prefix}-${key}`);
         if (node) node.textContent = App.percent(model[key]);
       });
@@ -287,6 +312,76 @@
       });
     }
 
+    function renderCalibration(metrics) {
+      const calibration = metrics.calibration || [];
+      const thresholds = metrics.thresholds || [];
+      document.getElementById('brier-note').textContent =
+        `Brier Score：${Number(metrics.brier_score).toFixed(4)} · 越接近 0 越好`;
+      calibrationChart.setOption({
+        animation: false,
+        grid: { left: 54, right: 24, top: 28, bottom: 42 },
+        tooltip: {
+          trigger: 'axis',
+          borderWidth: 1,
+          borderColor: App.palette.rule,
+          valueFormatter: value => App.percent(value)
+        },
+        xAxis: {
+          type: 'value', min: 0, max: 1,
+          name: '预测概率',
+          nameLocation: 'middle',
+          nameGap: 28,
+          nameTextStyle: { color: App.palette.muted, fontSize: 10 },
+          axisLabel: { color: App.palette.muted, fontSize: 10, formatter: value => `${Math.round(value * 100)}%` },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        yAxis: {
+          type: 'value', min: 0, max: 1,
+          name: '实际购买率',
+          nameTextStyle: { color: App.palette.muted, fontSize: 10 },
+          axisLabel: { color: App.palette.muted, fontSize: 10, formatter: value => `${Math.round(value * 100)}%` },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        series: [
+          {
+            name: '实际购买率',
+            type: 'line',
+            symbolSize: 6,
+            data: calibration.map(point => [point.predicted, point.actual]),
+            lineStyle: { color: App.palette.buy, width: 2 },
+            itemStyle: { color: App.palette.buy }
+          },
+          {
+            name: '完全校准',
+            type: 'line',
+            symbol: 'none',
+            data: [[0, 0], [1, 1]],
+            lineStyle: { color: App.palette.ruleStrong || '#aeb7b2', width: 1, type: 'dashed' }
+          }
+        ]
+      });
+
+      const select = document.getElementById('threshold-select');
+      select.innerHTML = thresholds.map(row =>
+        `<option value="${row.threshold}">${App.percent(row.threshold, 0)}</option>`
+      ).join('');
+      const renderThreshold = threshold => {
+        const row = thresholds.find(item => item.threshold === Number(threshold)) || thresholds[0];
+        if (!row) return;
+        document.getElementById('threshold-summary').innerHTML = `
+          <tr><th>Precision</th><td class="numeric">${App.percent(row.precision)}</td></tr>
+          <tr><th>Recall</th><td class="numeric">${App.percent(row.recall)}</td></tr>
+          <tr><th>F1</th><td class="numeric">${App.percent(row.f1)}</td></tr>
+          <tr><th>Accuracy</th><td class="numeric">${App.percent(row.accuracy)}</td></tr>
+          <tr><th>预测购买人数</th><td class="numeric">${App.number(row.predicted)}</td></tr>
+        `;
+      };
+      const defaultThreshold = thresholds.find(row => row.threshold === 0.5) || thresholds[0];
+      if (defaultThreshold) select.value = String(defaultThreshold.threshold);
+      renderThreshold(select.value);
+      select.onchange = event => renderThreshold(event.target.value);
+    }
+
     async function loadSegments() {
       try {
         const data = await App.getJson('/api/segments');
@@ -303,6 +398,7 @@
         const data = await App.getJson('/api/model');
         if (!data.metrics?.models?.length) throw new Error('模型指标文件不可用');
         renderCharts(data.metrics);
+        renderCalibration(data.metrics);
         renderSessions(data.top_sessions || []);
       } catch (error) {
         App.showError(error.message);
@@ -315,6 +411,7 @@
       comparisonChart?.resize();
       featureChart?.resize();
       segmentChart?.resize();
+      calibrationChart?.resize();
     });
   })();
 </script>

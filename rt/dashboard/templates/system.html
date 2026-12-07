@@ -17,7 +17,7 @@
     <article><span>1</span><strong>原始数据</strong><p>Kaggle CSV<br>4,969,339 条抽样记录</p></article>
     <article><span>2</span><strong>HDFS / Hive</strong><p>原始表与 Parquet 日分区<br>15 个日期分区</p></article>
     <article><span>3</span><strong>Spark</strong><p>会话特征、LR / GBT 模型<br>Structured Streaming</p></article>
-    <article><span>4</span><strong>HBase</strong><p>用户画像与会话评分<br>列族 info / score</p></article>
+    <article><span>4</span><strong>HBase</strong><p>实时会话评分<br>列族 score</p></article>
     <article><span>5</span><strong>Web 应用</strong><p>Flask API 与 ECharts<br>六个功能页面</p></article>
   </div>
 </section>
@@ -48,7 +48,7 @@
     <aside class="col-4 data-surface">
       <div class="window-summary-header"><strong>版本</strong></div>
       <dl class="info-list">
-        <div><dt>应用版本</dt><dd>v1.0.0</dd></div>
+        <div><dt>应用版本</dt><dd>v1.1.0</dd></div>
         <div><dt>模型版本</dt><dd>{{ model_metrics.version }}</dd></div>
         <div><dt>Git 提交</dt><dd class="id">{{ git_rev }}</dd></div>
         <div><dt>数据范围</dt><dd>2017-11-20 至 2017-12-04</dd></div>
@@ -69,7 +69,7 @@
         <tr><td>Hadoop HDFS</td><td>3.3.6</td><td>原始事件、会话特征与模型文件</td><td><code>/opt/module/hadoop-3.3.6</code></td></tr>
         <tr><td>Hive</td><td>3.1.3</td><td>SQL 分析、Parquet 分区表与导出结果</td><td><code>/opt/module/apache-hive-3.1.3-bin</code></td></tr>
         <tr><td>Spark</td><td>3.4.4</td><td>特征工程、MLlib 模型与 Structured Streaming</td><td><code>/opt/module/spark-3.4.4-bin-without-hadoop</code></td></tr>
-        <tr><td>HBase</td><td>2.5.15</td><td>用户画像与会话评分存储</td><td>HDFS 与本地配置</td></tr>
+        <tr><td>HBase</td><td>2.5.15</td><td>实时会话评分与模型特征存储</td><td>HDFS 与本地配置</td></tr>
         <tr><td>Flask</td><td>3.1.3</td><td>页面路由、JSON 接口和静态资源</td><td><code>rt/dashboard</code></td></tr>
       </tbody>
     </table>
