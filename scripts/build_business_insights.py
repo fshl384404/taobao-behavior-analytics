@@ -107,6 +107,8 @@ def attach_category_details(category_rows):
     buyers_by_category = defaultdict(list)
     categories_by_user = defaultdict(set)
     pair_counts = defaultdict(int)
+    session_pair_counts = defaultdict(int)
+    session_source_counts = defaultdict(set)
 
     for parts in read_tsv(OUTPUT / "business_category_buyers.tsv", 6):
         user_id = int(parts[0])
@@ -128,10 +130,19 @@ def attach_category_details(category_rows):
         for pair in combinations(sorted(user_categories), 2):
             pair_counts[pair] += 1
 
+    for parts in read_tsv(OUTPUT / "session_category_transitions.tsv", 4):
+        session_id = parts[0]
+        source = int(parts[2])
+        target = int(parts[3])
+        if source not in category_ids or target not in category_ids:
+            continue
+        session_pair_counts[(source, target)] += 1
+        session_source_counts[source].add(session_id)
+
     for row in category_rows:
         category_id = row["category_id"]
         buyers = buyers_by_category.get(category_id, [])
-        rows = [
+        shared_candidates = [
             {
                 "category_id": other_category_id,
                 "shared_buyers": pair_counts.get(
@@ -142,7 +153,7 @@ def attach_category_details(category_rows):
             for other_category_id in category_ids
             if other_category_id != category_id
         ]
-        rows.sort(
+        shared_candidates.sort(
             key=lambda item: (item["shared_buyers"], -item["category_id"]),
             reverse=True,
         )
@@ -160,16 +171,59 @@ def attach_category_details(category_rows):
                 buyer["user_id"],
             ),
         )[:8]
-        related_categories = []
-        for item in rows:
+        association_candidates = []
+        for item in shared_candidates:
             if item["shared_buyers"] <= 0:
                 continue
+            item["basis"] = "shared"
             item["recommendation_rate"] = round(
                 item["shared_buyers"] / max(row["buy_users"], 1),
                 6,
             )
-            related_categories.append(item)
-        row["related_categories"] = related_categories[:6]
+            association_candidates.append(item)
+
+        source_session_total = len(session_source_counts.get(category_id, set()))
+        session_candidates = []
+        for (source, target), sessions in session_pair_counts.items():
+            if source != category_id:
+                continue
+            session_candidates.append({
+                "category_id": target,
+                "basis": "session",
+                "session_count": sessions,
+                "session_rate": round(
+                    sessions / max(source_session_total, 1),
+                    6,
+                ),
+                "shared_buyers": pair_counts.get(
+                    tuple(sorted((source, target))),
+                    0,
+                ),
+                "recommendation_rate": round(
+                    sessions / max(source_session_total, 1),
+                    6,
+                ),
+            })
+        session_candidates.sort(
+            key=lambda item: (
+                item["session_rate"],
+                item["shared_buyers"],
+                -item["category_id"],
+            ),
+            reverse=True,
+        )
+
+        seen = set()
+        recommendations = []
+        for item in session_candidates + association_candidates:
+            if item["category_id"] in seen:
+                continue
+            seen.add(item["category_id"])
+            recommendations.append(item)
+            if len(recommendations) >= 6:
+                break
+        row["related_categories"] = recommendations
+        row["session_source_count"] = source_session_total
 
 
 def build_repurchase():
@@ -208,6 +262,63 @@ def build_repurchase():
             statistics.median(repeat_intervals), 2
         ) if repeat_intervals else None,
         "buckets": buckets,
+    }
+
+
+def build_recommendation_evaluation():
+    cutoff = "2017-12-02"
+    transitions = read_tsv(OUTPUT / "session_category_transitions.tsv", 4)
+    train_rows = [parts for parts in transitions if parts[1] < cutoff]
+    test_rows = [parts for parts in transitions if parts[1] >= cutoff]
+
+    pair_sessions = Counter((int(parts[2]), int(parts[3])) for parts in train_rows)
+    target_popularity = Counter(int(parts[3]) for parts in train_rows)
+    popularity_top3 = [
+        target for target, _ in target_popularity.most_common(3)
+    ]
+
+    by_source = defaultdict(list)
+    for (source, target), sessions in pair_sessions.items():
+        by_source[source].append((target, sessions))
+    for candidates in by_source.values():
+        candidates.sort(key=lambda item: (item[1], -item[0]), reverse=True)
+
+    popular_hits = 0
+    session_hits = 0
+    covered_sources = set()
+    test_sources = set()
+    for parts in test_rows:
+        source = int(parts[2])
+        target = int(parts[3])
+        test_sources.add(source)
+        if target in popularity_top3:
+            popular_hits += 1
+        source_top3 = [
+            candidate for candidate, _ in by_source.get(source, [])[:3]
+        ]
+        if source_top3:
+            covered_sources.add(source)
+        else:
+            source_top3 = popularity_top3
+        if target in source_top3:
+            session_hits += 1
+
+    cases = len(test_rows)
+    popular_rate = popular_hits / max(cases, 1)
+    session_rate = session_hits / max(cases, 1)
+    return {
+        "train_start": min((parts[1] for parts in train_rows), default=None),
+        "train_end": max((parts[1] for parts in train_rows), default=None),
+        "test_start": cutoff,
+        "test_end": max((parts[1] for parts in test_rows), default=None),
+        "test_cases": cases,
+        "popularity_hit_rate_at_3": round(popular_rate, 6),
+        "session_hit_rate_at_3": round(session_rate, 6),
+        "coverage": round(len(covered_sources) / max(len(test_sources), 1), 6),
+        "lift": round(
+            session_rate / max(popular_rate, 1e-9),
+            4,
+        ),
     }
 
 
@@ -286,9 +397,11 @@ def main():
             "repurchase": "同一用户在两个或以上不同日期发生购买",
             "category_conversion": "购买用户数 / 浏览用户数",
             "interval": "首次与末次购买日之间按购买日数平均的间隔",
+            "recommendation": "同一 30 分钟会话中，最近浏览品类之后发生购买的品类",
         },
         "categories": build_categories(),
         "repurchase": build_repurchase(),
+        "recommendation_evaluation": build_recommendation_evaluation(),
         "focus_users": build_focus_users(),
     }
     target = OUTPUT / "business_insights.json"

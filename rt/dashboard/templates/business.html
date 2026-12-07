@@ -168,10 +168,11 @@
     <section class="drawer-section">
       <div class="drawer-section-heading">
         <h3>相关品类推荐</h3>
-        <span>按共同购买用户排序</span>
+        <span>会话后续购买优先</span>
       </div>
       <div class="related-category-list" id="related-categories"></div>
-      <p class="recommendation-note">百分比表示共同购买用户占本品类购买用户的比例，用于表示品类关联程度，不代表因果关系。</p>
+      <p class="recommendation-note">优先使用同一 30 分钟会话中“浏览后购买”的记录；证据不足时使用共同购买用户。百分比表示关联程度，不代表因果关系。</p>
+      <p class="recommendation-note" id="recommendation-evaluation">历史验证结果正在读取</p>
     </section>
     <div class="drawer-actions category-drawer-actions">
       <a class="button-link" id="open-category-explorer" href="/explorer">在数据查询中查看</a>
@@ -209,6 +210,11 @@
         repurchase.average_interval_days === null
           ? '--'
           : `${Number(repurchase.average_interval_days).toFixed(1)} 天`;
+      const evaluation = data.recommendation_evaluation;
+      document.getElementById('recommendation-evaluation').textContent =
+        evaluation?.test_cases
+          ? `历史验证：会话推荐 Top3 命中率 ${App.percent(evaluation.session_hit_rate_at_3)}，热门品类 ${App.percent(evaluation.popularity_hit_rate_at_3)}。`
+          : '历史验证结果尚未生成。';
     }
 
     function quadrant(row, medianUsers, medianConversion) {
@@ -402,7 +408,9 @@
             <span class="related-rank">${String(index + 1).padStart(2, '0')}</span>
             <span class="related-copy">
               <strong>品类 ${item.category_id}</strong>
-              <small>${App.number(item.shared_buyers)} 名购买用户也购买</small>
+              <small>${item.basis === 'session'
+                ? `${App.number(item.session_count)} 个购买会话在浏览后购买`
+                : `${App.number(item.shared_buyers)} 名购买用户也购买`}</small>
             </span>
             <b>${App.percent(item.recommendation_rate)}</b>
           </button>

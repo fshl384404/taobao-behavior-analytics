@@ -270,7 +270,8 @@ data. It adds three simple outputs:
   user count. The matrix uses median values as reference lines.
 - A category detail drawer with browse, favorite, cart and purchase user
   counts, buyer segments, representative buyers and three related-category
-  recommendations ranked by shared buyers.
+  recommendations. Recommendations use same-session next purchases first and
+  fall back to shared buyers when session evidence is unavailable.
 - Repurchase intervals based on distinct purchase dates. A user with purchases
   on two or more dates is counted as a repeat buyer.
 - A 40-user focus list combining RFM segments with activity, purchase days,
@@ -286,6 +287,17 @@ Measured results from the current sample:
 | Average repurchase interval | 2.75 days |
 | Categories in the matrix | 120 |
 | High-browsing, below-median conversion categories | 37 |
+
+Recommendation validation uses sessions before `2017-12-02` for training and
+sessions from `2017-12-02` onward for testing:
+
+| Method | HitRate@3 |
+| --- | ---: |
+| Popular category baseline | 4.88% |
+| Session-aware category recommendation | 14.68% |
+
+The session-aware method covers 79.86% of test source categories and has a
+`3.01x` hit-rate lift over the popularity baseline.
 
 The focus list contains objective data reasons such as purchase days,
 purchased items and last active date. It does not claim that a particular

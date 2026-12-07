@@ -17,6 +17,11 @@ hive $CONF -f "$ROOT/scripts/business_analysis.sql" < /dev/null \
   > /tmp/business_analysis.log 2>&1
 grep -E "FAILED|ERROR" /tmp/business_analysis.log | tail -5 || true
 
+echo "=== 建会话推荐转移表 ==="
+hive $CONF -f "$ROOT/scripts/session_recommendation.sql" < /dev/null \
+  > /tmp/session_recommendation.log 2>&1
+grep -E "FAILED|ERROR" /tmp/session_recommendation.log | tail -5 || true
+
 echo "=== 导出业务结果 ==="
 hive $CONF -S -e "
 SET hive.cli.print.header=false;
@@ -54,6 +59,12 @@ SELECT user_id, category_id, buy_days, buy_items, buy_events, last_buy_date
 FROM taobao.ads_business_category_buyer;
 " < /dev/null > "$OUT/business_category_buyers.tsv" 2>/dev/null
 
+hive $CONF -S -e "
+SET hive.cli.print.header=false;
+SELECT session_id, session_date, source_category, target_category
+FROM taobao.ads_business_session_transition;
+" < /dev/null > "$OUT/session_category_transitions.tsv" 2>/dev/null
+
 if [[ -f "$OUT/rfm_users.tsv" ]]; then
   python3 "$ROOT/scripts/build_business_insights.py"
 fi
@@ -62,4 +73,5 @@ wc -l "$OUT/business_categories.tsv" \
   "$OUT/repurchase_users.tsv" \
   "$OUT/business_user_activity.tsv" \
   "$OUT/business_user_category.tsv" \
-  "$OUT/business_category_buyers.tsv"
+  "$OUT/business_category_buyers.tsv" \
+  "$OUT/session_category_transitions.tsv"
