@@ -154,7 +154,7 @@
 
     function setMetric(prefix, model) {
       ['auc', 'pr_auc', 'accuracy', 'f1', 'precision', 'recall'].forEach(key => {
-        const node = document.getElementById(`${prefix}-${key}`);
+        const node = document.getElementById(`${prefix}-${key.replaceAll('_', '-')}`);
         if (node) node.textContent = App.percent(model[key]);
       });
     }
