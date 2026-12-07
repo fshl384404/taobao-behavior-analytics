@@ -23,9 +23,7 @@ __pycache__/
 *.swp
 *~
 
-# Coursework documents and reports stay outside the public repository
+# Long-form documents and reports stay outside the public repository
 docs/
-README.md
-*.md
 *.docx
 *.pdf
