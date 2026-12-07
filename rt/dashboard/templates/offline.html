@@ -43,7 +43,7 @@
 <section class="page-section">
   <div class="section-heading">
     <h2>星期与品类</h2>
-    <p>星期图使用购买事件数；品类图按购买事件数排序。</p>
+    <p>星期图使用购买事件数；品类图按购买事件数排序，点击品类可进入数据查询。</p>
   </div>
   <div class="grid-12">
     <article class="col-4 data-surface">
@@ -79,6 +79,7 @@
     const weekdayChart = App.createChart('weekdayChart');
     const categoryChart = App.createChart('categoryChart');
     let offlineData = null;
+    let categoryRows = [];
 
     function renderFunnel(rows) {
       if (!rows?.length) return;
@@ -174,6 +175,7 @@
         pvUsers: Number(row[3]),
         buyUsers: Number(row[4])
       }));
+      categoryRows = data;
       categoryChart.setOption({
         animation: false,
         grid: { left: 105, right: 34, top: 18, bottom: 28 },
@@ -190,14 +192,21 @@
           axisLine: { show: false }, axisTick: { show: false }
         },
         series: [{
-          type: 'bar', barWidth: 11,
+          type: 'bar', barWidth: 11, cursor: 'pointer',
           data: data.map(row => row.buy),
           itemStyle: { color: App.palette.buy },
           label: { show: true, position: 'right', color: App.palette.muted, fontSize: 9 }
         }]
       });
+      categoryChart.off('click');
+      categoryChart.on('click', params => {
+        const row = categoryRows[params.dataIndex];
+        if (row) {
+          window.location.href = `/explorer?dataset=categories&category=${encodeURIComponent(row.id)}`;
+        }
+      });
       document.getElementById('category-table').innerHTML = data.map((row, index) => `
-        <tr>
+        <tr class="clickable-row" data-category-id="${App.escape(row.id)}" tabindex="0">
           <td class="numeric">${String(index + 1).padStart(2, '0')}</td>
           <td class="id">${App.escape(row.id)}</td>
           <td class="numeric">${App.number(row.pv)}</td>
@@ -207,6 +216,18 @@
           <td class="numeric">${App.percent(row.buy / Math.max(row.pv, 1))}</td>
         </tr>
       `).join('');
+      document.querySelectorAll('#category-table [data-category-id]').forEach(row => {
+        const open = () => {
+          window.location.href = `/explorer?dataset=categories&category=${encodeURIComponent(row.dataset.categoryId)}`;
+        };
+        row.addEventListener('click', open);
+        row.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            open();
+          }
+        });
+      });
     }
 
     async function load() {

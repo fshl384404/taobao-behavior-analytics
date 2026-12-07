@@ -12,6 +12,7 @@ end-to-end offline and streaming analytics workflow.
 - Train Logistic Regression and Gradient-Boosted Tree classifiers on session features.
 - Score current streaming micro-batch user aggregates with the trained GBT model.
 - Display live metrics, offline analysis, model evaluation and query tools in a six-page web application.
+- Preserve explorer filters, sorting and pagination in the page URL.
 
 ## Architecture
 

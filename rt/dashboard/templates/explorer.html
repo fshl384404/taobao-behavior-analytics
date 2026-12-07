@@ -2,7 +2,7 @@
 
 {% block title %}数据查询 · 淘宝用户行为分析{% endblock %}
 {% block page_title %}数据查询{% endblock %}
-{% block page_description %}查询会话评分和品类统计结果。筛选、排序与导出均在当前页面完成。{% endblock %}
+{% block page_description %}查询会话评分和品类统计结果。筛选、排序与导出均在当前页面完成，筛选条件会写入地址栏。{% endblock %}
 {% block actions %}
   <span class="range-tag" id="explorer-updated">正在读取结果文件</span>
 {% endblock %}
@@ -49,11 +49,18 @@
           <option value="50">50</option>
         </select>
       </label>
-      <button class="button-link primary" id="export-sessions" type="button">导出当前结果</button>
+      <div class="query-actions">
+        <button class="button-link" id="copy-query" type="button">复制查询链接</button>
+        <button class="button-link" id="reset-session-filter" type="button">重置筛选</button>
+        <button class="button-link primary" id="export-sessions" type="button">导出当前结果</button>
+      </div>
     </div>
 
     <div class="result-bar">
-      <span id="session-result-meta">正在读取会话结果</span>
+      <div class="result-copy">
+        <span id="session-result-meta">正在读取会话结果</span>
+        <small id="session-result-summary"></small>
+      </div>
       <span id="session-source-time"></span>
     </div>
 
@@ -120,11 +127,18 @@
           <option value="20">20</option>
         </select>
       </label>
-      <button class="button-link primary" id="export-categories" type="button">导出当前结果</button>
+      <div class="query-actions">
+        <button class="button-link" id="copy-query-category" type="button">复制查询链接</button>
+        <button class="button-link" id="reset-category-filter" type="button">重置筛选</button>
+        <button class="button-link primary" id="export-categories" type="button">导出当前结果</button>
+      </div>
     </div>
 
     <div class="result-bar">
-      <span id="category-result-meta">正在读取品类结果</span>
+      <div class="result-copy">
+        <span id="category-result-meta">正在读取品类结果</span>
+        <small id="category-result-summary"></small>
+      </div>
       <span id="category-source-time"></span>
     </div>
 
@@ -149,6 +163,34 @@
     </div>
   </div>
 </section>
+
+<div class="drawer-backdrop is-hidden" id="session-drawer" aria-hidden="true">
+  <aside class="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-header">
+      <div>
+        <h2 id="drawer-title">会话详情</h2>
+        <p>会话级模型评分与结果</p>
+      </div>
+      <button class="button-link" id="close-drawer" type="button">关闭</button>
+    </div>
+    <div class="drawer-score">
+      <span>预测购买概率</span>
+      <strong id="drawer-score">--</strong>
+      <small id="drawer-range">--</small>
+    </div>
+    <dl class="info-list drawer-details">
+      <div><dt>用户 ID</dt><dd id="drawer-user">--</dd></div>
+      <div><dt>会话号</dt><dd id="drawer-session">--</dd></div>
+      <div><dt>实际结果</dt><dd id="drawer-label">--</dd></div>
+      <div><dt>概率排名</dt><dd id="drawer-rank">--</dd></div>
+      <div><dt>同区间会话</dt><dd id="drawer-band-count">--</dd></div>
+    </dl>
+    <p class="drawer-note">预测概率用于会话排序，不代表经过校准的真实成交概率。</p>
+    <div class="drawer-actions">
+      <button class="button-link" id="copy-user-id" type="button">复制用户 ID</button>
+    </div>
+  </aside>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -160,6 +202,8 @@
     };
     let activeDataset = 'sessions';
     let updated = {};
+    let drawerUser = null;
+    let drawerTrigger = null;
 
     const scoreRange = score => {
       if (score >= 0.7) return ['≥ 70%', 'high'];
@@ -184,6 +228,60 @@
       document.getElementById(`${prefix}-next`).disabled = item.page >= pages;
     }
 
+    function syncUrl() {
+      const params = new URLSearchParams();
+      params.set('dataset', activeDataset);
+      params.set('user', document.getElementById('session-search').value.trim());
+      params.set('score', document.getElementById('session-score-filter').value);
+      params.set('label', document.getElementById('session-label-filter').value);
+      params.set('page', String(state.sessions.page));
+      params.set('size', String(state.sessions.pageSize));
+      params.set('sort', state.sessions.sortKey);
+      params.set('dir', state.sessions.sortDirection);
+      params.set('category', document.getElementById('category-search').value.trim());
+      params.set('conversion', document.getElementById('category-conversion-filter').value);
+      params.set('category_sort', document.getElementById('category-sort').value);
+      params.set('category_page', String(state.categories.page));
+      params.set('category_size', String(state.categories.pageSize));
+      history.replaceState(null, '', `${location.pathname}?${params.toString()}`);
+    }
+
+    function applyUrlState() {
+      const params = new URLSearchParams(location.search);
+      const dataset = params.get('dataset') === 'categories' ? 'categories' : 'sessions';
+      updateActiveDataset(dataset);
+
+      document.getElementById('session-search').value = params.get('user') || '';
+      document.getElementById('session-score-filter').value = params.get('score') || 'all';
+      document.getElementById('session-label-filter').value = params.get('label') || 'all';
+      document.getElementById('session-page-size').value = params.get('size') || '20';
+      state.sessions.pageSize = Number(document.getElementById('session-page-size').value);
+      state.sessions.page = Math.max(1, Number(params.get('page') || 1));
+      state.sessions.sortKey = ['user_id', 'session_no', 'score'].includes(params.get('sort'))
+        ? params.get('sort')
+        : 'score';
+      state.sessions.sortDirection = params.get('dir') === 'asc' ? 'asc' : 'desc';
+
+      document.getElementById('category-search').value = params.get('category') || '';
+      document.getElementById('category-conversion-filter').value = params.get('conversion') || '0';
+      document.getElementById('category-sort').value = params.get('category_sort') || 'buy';
+      document.getElementById('category-page-size').value = params.get('category_size') || '10';
+      state.categories.pageSize = Number(document.getElementById('category-page-size').value);
+      state.categories.page = Math.max(1, Number(params.get('category_page') || 1));
+      state.categories.sortKey = document.getElementById('category-sort').value;
+    }
+
+    async function copyText(text, button, successText) {
+      const original = button.textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = successText;
+      } catch (error) {
+        button.textContent = '复制失败';
+      }
+      setTimeout(() => { button.textContent = original; }, 1400);
+    }
+
     function filteredSessions() {
       const search = document.getElementById('session-search').value.trim();
       const scoreFilter = document.getElementById('session-score-filter').value;
@@ -205,8 +303,15 @@
 
     function renderSessions() {
       const rows = filteredSessions();
+      const highCount = rows.filter(row => row.score >= 0.7).length;
+      const purchasedCount = rows.filter(row => row.label === 1).length;
+      const averageScore = rows.length
+        ? rows.reduce((sum, row) => sum + row.score, 0) / rows.length
+        : null;
       document.getElementById('session-result-meta').textContent =
         `筛选结果 ${App.number(rows.length)} 条 / 总计 ${App.number(state.sessions.rows.length)} 条`;
+      document.getElementById('session-result-summary').textContent =
+        `≥70%：${App.number(highCount)} · 购买：${App.number(purchasedCount)} · 平均概率：${averageScore === null ? '--' : App.percent(averageScore)}`;
       updatePagination('sessions', rows.length);
 
       const visible = rows.slice(
@@ -215,7 +320,7 @@
       );
       document.getElementById('session-table-body').innerHTML = visible.map(row => {
         const [label, level] = scoreRange(row.score);
-        return `<tr>
+        return `<tr class="clickable-row" data-session-row data-user-id="${row.user_id}" data-session-no="${row.session_no}" tabindex="0">
           <td class="id">${row.user_id}</td>
           <td class="numeric">#${row.session_no}</td>
           <td>${row.label ? '购买' : '未购买'}</td>
@@ -223,6 +328,17 @@
           <td><span class="range-tag ${level}">${label}</span></td>
         </tr>`;
       }).join('') || '<tr><td colspan="5" class="empty-cell">当前条件下没有匹配记录</td></tr>';
+
+      document.querySelectorAll('#session-table-body [data-session-row]').forEach(row => {
+        const open = () => openDrawer(Number(row.dataset.userId), Number(row.dataset.sessionNo), row);
+        row.addEventListener('click', open);
+        row.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            open();
+          }
+        });
+      });
 
       document.querySelectorAll('[data-sort-dataset="sessions"]').forEach(button => {
         const active = button.dataset.sortKey === state.sessions.sortKey;
@@ -234,6 +350,7 @@
         const suffix = active ? (state.sessions.sortDirection === 'asc' ? ' ↑' : ' ↓') : '';
         button.textContent = button.textContent.replace(/[ ↑↓]+$/, '') + suffix;
       });
+      syncUrl();
     }
 
     function filteredCategories() {
@@ -251,8 +368,14 @@
 
     function renderCategories() {
       const rows = filteredCategories();
+      const averageConversion = rows.length
+        ? rows.reduce((sum, row) => sum + row.conversion, 0) / rows.length
+        : null;
+      const totalBuy = rows.reduce((sum, row) => sum + row.buy, 0);
       document.getElementById('category-result-meta').textContent =
         `筛选结果 ${App.number(rows.length)} 条 / 总计 ${App.number(state.categories.rows.length)} 条`;
+      document.getElementById('category-result-summary').textContent =
+        `平均转化率：${averageConversion === null ? '--' : App.percent(averageConversion)} · 购买事件：${App.number(totalBuy)}`;
       updatePagination('categories', rows.length);
 
       const visible = rows.slice(
@@ -260,7 +383,7 @@
         state.categories.page * state.categories.pageSize
       );
       document.getElementById('category-table-body').innerHTML = visible.map(row => `
-        <tr>
+        <tr class="clickable-row" data-category-row data-category-id="${row.category_id}" tabindex="0">
           <td class="id">${row.category_id}</td>
           <td class="numeric">${App.number(row.pv)}</td>
           <td class="numeric">${App.number(row.buy)}</td>
@@ -269,6 +392,54 @@
           <td class="numeric">${App.percent(row.conversion)}</td>
         </tr>
       `).join('') || '<tr><td colspan="6" class="empty-cell">当前条件下没有匹配记录</td></tr>';
+      document.querySelectorAll('#category-table-body [data-category-row]').forEach(row => {
+        const open = () => {
+          document.getElementById('category-search').value = row.dataset.categoryId;
+          state.categories.page = 1;
+          renderCategories();
+        };
+        row.addEventListener('click', open);
+        row.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            open();
+          }
+        });
+      });
+      syncUrl();
+    }
+
+    function openDrawer(userId, sessionNo, trigger) {
+      const row = state.sessions.rows.find(item => item.user_id === userId && item.session_no === sessionNo);
+      if (!row) return;
+      drawerUser = userId;
+      drawerTrigger = trigger;
+      const [range, level] = scoreRange(row.score);
+      const ranked = [...state.sessions.rows].sort((a, b) => b.score - a.score);
+      const rank = ranked.findIndex(item => item.user_id === userId && item.session_no === sessionNo) + 1;
+      const bandCount = state.sessions.rows.filter(item => scoreRange(item.score)[1] === level).length;
+
+      document.getElementById('drawer-score').textContent = App.percent(row.score);
+      document.getElementById('drawer-range').textContent = range;
+      document.getElementById('drawer-user').textContent = row.user_id;
+      document.getElementById('drawer-session').textContent = `#${row.session_no}`;
+      document.getElementById('drawer-label').textContent = row.label ? '购买' : '未购买';
+      document.getElementById('drawer-rank').textContent = `第 ${rank} / ${state.sessions.rows.length} 名`;
+      document.getElementById('drawer-band-count').textContent = `${bandCount} 个`;
+
+      const drawer = document.getElementById('session-drawer');
+      drawer.classList.remove('is-hidden');
+      drawer.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('drawer-open');
+      document.getElementById('close-drawer').focus();
+    }
+
+    function closeDrawer() {
+      const drawer = document.getElementById('session-drawer');
+      drawer.classList.add('is-hidden');
+      drawer.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('drawer-open');
+      if (drawerTrigger) drawerTrigger.focus();
     }
 
     function updateActiveDataset(name) {
@@ -280,6 +451,7 @@
       });
       document.getElementById('sessions-view').classList.toggle('is-hidden', name !== 'sessions');
       document.getElementById('categories-view').classList.toggle('is-hidden', name !== 'categories');
+      syncUrl();
     }
 
     function csvCell(value) {
@@ -308,6 +480,7 @@
         document.getElementById('explorer-updated').textContent = '结果已加载';
         document.getElementById('session-source-time').textContent = updated.sessions ? `文件更新：${updated.sessions}` : '';
         document.getElementById('category-source-time').textContent = updated.categories ? `文件更新：${updated.categories}` : '';
+        applyUrlState();
         renderSessions();
         renderCategories();
       } catch (error) {
@@ -317,6 +490,21 @@
 
     document.querySelectorAll('[data-dataset]').forEach(button => {
       button.addEventListener('click', () => updateActiveDataset(button.dataset.dataset));
+    });
+
+    document.getElementById('close-drawer').addEventListener('click', closeDrawer);
+    document.getElementById('session-drawer').addEventListener('click', event => {
+      if (event.target.id === 'session-drawer') closeDrawer();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !document.getElementById('session-drawer').classList.contains('is-hidden')) {
+        closeDrawer();
+      }
+    });
+    document.getElementById('copy-user-id').addEventListener('click', event => {
+      if (drawerUser !== null) {
+        copyText(String(drawerUser), event.currentTarget, '用户 ID 已复制');
+      }
     });
 
     ['session-search', 'session-score-filter', 'session-label-filter'].forEach(id => {
@@ -364,6 +552,38 @@
         state.sessions.page = 1;
         renderSessions();
       });
+    });
+
+    document.getElementById('copy-query').addEventListener('click', event => {
+      syncUrl();
+      copyText(location.href, event.currentTarget, '链接已复制');
+    });
+    document.getElementById('copy-query-category').addEventListener('click', event => {
+      syncUrl();
+      copyText(location.href, event.currentTarget, '链接已复制');
+    });
+
+    document.getElementById('reset-session-filter').addEventListener('click', () => {
+      document.getElementById('session-search').value = '';
+      document.getElementById('session-score-filter').value = 'all';
+      document.getElementById('session-label-filter').value = 'all';
+      document.getElementById('session-page-size').value = '20';
+      state.sessions.page = 1;
+      state.sessions.pageSize = 20;
+      state.sessions.sortKey = 'score';
+      state.sessions.sortDirection = 'desc';
+      renderSessions();
+    });
+
+    document.getElementById('reset-category-filter').addEventListener('click', () => {
+      document.getElementById('category-search').value = '';
+      document.getElementById('category-conversion-filter').value = '0';
+      document.getElementById('category-sort').value = 'buy';
+      document.getElementById('category-page-size').value = '10';
+      state.categories.page = 1;
+      state.categories.pageSize = 10;
+      state.categories.sortKey = 'buy';
+      renderCategories();
     });
 
     document.getElementById('export-sessions').addEventListener('click', () => {
