@@ -2,12 +2,16 @@
 # -*- coding: utf-8 -*-
 """模拟实时行为流：从 clean.csv 取 12-04 的事件，按 JSON 行发到 socket"""
 import json
+import os
 import socket
 import sys
 import time
+from pathlib import Path
 
-CSV = "/home/hadoop/code/hadoop-lab/taobao/data/clean.csv"
-HOST, PORT = "0.0.0.0", 9999
+ROOT = Path(__file__).resolve().parents[1]
+CSV = os.environ.get("TAOBAO_CSV", str(ROOT / "data" / "clean.csv"))
+HOST = os.environ.get("TAOBAO_SOCKET_HOST", "0.0.0.0")
+PORT = int(os.environ.get("TAOBAO_SOCKET_PORT", "9999"))
 DELAY = float(sys.argv[1]) if len(sys.argv) > 1 else 0.05
 
 

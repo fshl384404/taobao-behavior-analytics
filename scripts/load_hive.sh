@@ -2,13 +2,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HDFS_ROOT="${TAOBAO_HDFS_ROOT:-/user/${USER}/hadoop-lab/taobao}"
 export JAVA_HOME=/usr/lib/jvm/jdk8u504-b01
 export HADOOP_HOME=/opt/module/hadoop-3.3.6
 export HIVE_HOME=/opt/module/apache-hive-3.1.3-bin
 export PATH="$JAVA_HOME/bin:$HADOOP_HOME/bin:$HIVE_HOME/bin:$PATH"
 
 CSV="$ROOT/data/clean.csv"
-HDFS_DIR=/user/hadoop/hadoop-lab/taobao/ods
+HDFS_DIR="$HDFS_ROOT/ods"
 
 test -f "$CSV"
 

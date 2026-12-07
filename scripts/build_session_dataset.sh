@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+HDFS_ROOT="${TAOBAO_HDFS_ROOT:-/user/${USER}/hadoop-lab/taobao}"
 export JAVA_HOME=/usr/lib/jvm/jdk8u504-b01
 export HADOOP_HOME=/opt/module/hadoop-3.3.6
 export HIVE_HOME=/opt/module/apache-hive-3.1.3-bin
@@ -14,7 +15,7 @@ hive $CONF -e "
 DROP TABLE IF EXISTS taobao.session_dataset;
 CREATE TABLE taobao.session_dataset
 STORED AS PARQUET
-LOCATION '/user/hadoop/hadoop-lab/taobao/ml/sessions'
+LOCATION '$HDFS_ROOT/ml/sessions'
 AS
 WITH ordered AS (
   SELECT user_id, item_id, category_id, behavior_type, ts,

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HDFS_ROOT="${TAOBAO_HDFS_ROOT:-/user/${USER}/hadoop-lab/taobao}"
 export JAVA_HOME=/usr/lib/jvm/jdk8u504-b01
 export HADOOP_HOME=/opt/module/hadoop-3.3.6
 export SPARK_HOME=/opt/module/spark-3.4.4-bin-without-hadoop
@@ -29,7 +30,7 @@ echo "=== 启动 Spark Structured Streaming ==="
 nohup spark-submit --master 'local[*]' --class RealtimeJob \
   --conf spark.driver.memory=3g --conf spark.ui.enabled=false \
   realtime.jar \
-  hdfs://localhost:9000/user/hadoop/hadoop-lab/taobao/models/gbt \
+  "hdfs://localhost:9000$HDFS_ROOT/models/gbt" \
   "$D" > "$D/realtime.log" 2>&1 &
 
 echo "等待 60 秒收集数据..."

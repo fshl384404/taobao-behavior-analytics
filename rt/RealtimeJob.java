@@ -34,10 +34,13 @@ public class RealtimeJob {
     private static final List<String> HISTORY = new ArrayList<>();
 
     public static void main(String[] args) throws Exception {
+        String hdfsRoot = System.getenv().getOrDefault(
+                "TAOBAO_HDFS_ROOT",
+                "hdfs://localhost:9000/user/" + System.getProperty("user.name") + "/hadoop-lab/taobao");
         String modelPath = args.length > 0 ? args[0]
-                : "hdfs://localhost:9000/user/hadoop/hadoop-lab/taobao/models/gbt";
+                : hdfsRoot + "/models/gbt";
         String outDir = args.length > 1 ? args[1]
-                : "/home/hadoop/code/hadoop-lab/taobao/rt";
+                : System.getProperty("user.dir");
 
         SparkSession spark = SparkSession.builder()
                 .appName("TaobaoRealtime")

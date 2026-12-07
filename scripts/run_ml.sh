@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HDFS_ROOT="${TAOBAO_HDFS_ROOT:-/user/${USER}/hadoop-lab/taobao}"
 export JAVA_HOME=/usr/lib/jvm/jdk8u504-b01
 export HADOOP_HOME=/opt/module/hadoop-3.3.6
 export SPARK_HOME=/opt/module/spark-3.4.4-bin-without-hadoop
@@ -20,9 +21,9 @@ spark-submit --master 'local[*]' --class TrainModel \
   --conf spark.driver.memory=3g \
   --conf spark.ui.enabled=false \
   taobao-ml.jar \
-  hdfs://localhost:9000/user/hadoop/hadoop-lab/taobao/ml/sessions \
-  hdfs://localhost:9000/user/hadoop/hadoop-lab/taobao/models \
-  hdfs://localhost:9000/user/hadoop/hadoop-lab/taobao/ml/top_sessions \
+  "hdfs://localhost:9000$HDFS_ROOT/ml/sessions" \
+  "hdfs://localhost:9000$HDFS_ROOT/models" \
+  "hdfs://localhost:9000$HDFS_ROOT/ml/top_sessions" \
   > "$D/output/train.log" 2>&1
 
 echo "rc=$?"

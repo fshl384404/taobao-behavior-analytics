@@ -10,11 +10,11 @@ import subprocess
 from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
-RT_DIR = os.environ.get("RT_DIR", "/home/hadoop/code/hadoop-lab/taobao/rt")
-OFFLINE_DIR = os.environ.get("OFFLINE_DIR", "/home/hadoop/code/hadoop-lab/taobao/output")
-ML_DIR = os.environ.get("ML_DIR", "/home/hadoop/code/hadoop-lab/taobao/ml")
+DASHBOARD_DIR = os.path.dirname(os.path.abspath(__file__))
+RT_DIR = os.environ.get("RT_DIR", os.path.dirname(DASHBOARD_DIR))
 PROJECT_ROOT = os.path.dirname(RT_DIR)
-DASHBOARD_DIR = os.path.join(RT_DIR, "dashboard")
+OFFLINE_DIR = os.environ.get("OFFLINE_DIR", os.path.join(PROJECT_ROOT, "output"))
+ML_DIR = os.environ.get("ML_DIR", os.path.join(PROJECT_ROOT, "ml"))
 
 
 def load_json(path):

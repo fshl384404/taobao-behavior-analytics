@@ -28,12 +28,15 @@ public class TrainModel {
     };
 
     public static void main(String[] args) throws Exception {
+        String hdfsRoot = System.getenv().getOrDefault(
+                "TAOBAO_HDFS_ROOT",
+                "hdfs://localhost:9000/user/" + System.getProperty("user.name") + "/hadoop-lab/taobao");
         String datasetPath = args.length > 0 ? args[0]
-                : "hdfs://localhost:9000/user/hadoop/hadoop-lab/taobao/ml/sessions";
+                : hdfsRoot + "/ml/sessions";
         String modelBase = args.length > 1 ? args[1]
-                : "hdfs://localhost:9000/user/hadoop/hadoop-lab/taobao/models";
+                : hdfsRoot + "/models";
         String topPath = args.length > 2 ? args[2]
-                : "hdfs://localhost:9000/user/hadoop/hadoop-lab/taobao/ml/top_sessions";
+                : hdfsRoot + "/ml/top_sessions";
 
         SparkSession spark = SparkSession.builder()
                 .appName("TaobaoConversionModel")

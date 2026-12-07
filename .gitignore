@@ -22,3 +22,10 @@ __pycache__/
 *.tmp
 *.swp
 *~
+
+# Coursework documents and reports stay outside the public repository
+docs/
+README.md
+*.md
+*.docx
+*.pdf
