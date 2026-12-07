@@ -12,7 +12,7 @@ for route in / /realtime /offline /models /explorer /system; do
 done
 
 printf '%s\n' "=== api check ==="
-for api in /api/health /api/realtime /api/offline /api/model /api/explorer; do
+for api in /api/health /api/realtime /api/offline /api/model /api/explorer /api/segments; do
   code="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL$api")"
   printf '%-18s %s\n' "$api" "$code"
   [[ "$code" == "200" ]]

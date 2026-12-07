@@ -19,6 +19,10 @@ SESSION_DETAILS_FILE = os.environ.get(
     "SESSION_DETAILS_FILE",
     os.path.join(ML_DIR, "output", "session_details.json"),
 )
+RFM_SEGMENTS_FILE = os.environ.get(
+    "RFM_SEGMENTS_FILE",
+    os.path.join(PROJECT_ROOT, "output", "rfm_segments.json"),
+)
 
 
 def load_json(path):
@@ -133,6 +137,7 @@ def system_page():
         {"name": "小时分布", "path": os.path.join(OFFLINE_DIR, "hourly.tsv")},
         {"name": "品类排行", "path": os.path.join(OFFLINE_DIR, "category_top20.tsv")},
         {"name": "高潜会话", "path": os.path.join(ML_DIR, "output", "top_sessions.csv")},
+        {"name": "用户分群", "path": RFM_SEGMENTS_FILE},
     ]
     for item in artifacts:
         item.update(file_state(item["path"]))
@@ -208,6 +213,17 @@ def session_detail(user_id, session_no):
             "hint": "运行 scripts/build_session_details.py",
         }), 404
     return jsonify(detail)
+
+
+@app.route("/api/segments")
+def segments():
+    data = load_json(RFM_SEGMENTS_FILE)
+    if not data:
+        return jsonify({
+            "error": "用户分群结果尚未生成",
+            "hint": "运行 scripts/run_rfm.sh",
+        }), 404
+    return jsonify(data)
 
 
 @app.route("/api/health")

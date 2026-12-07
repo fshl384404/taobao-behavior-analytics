@@ -60,6 +60,28 @@
   </div>
 </section>
 
+<section class="page-section" id="segmentation">
+  <div class="section-heading">
+    <h2>用户分群（KMeans）</h2>
+    <p id="segment-note">R 为最近行为距参考日天数，F 与 M 分别使用购买次数及次数代理值。</p>
+  </div>
+  <div class="grid-12">
+    <article class="col-7 data-surface">
+      <div class="chart chart-lg" id="rfmScatter" role="img" aria-label="RFM 用户分群散点图"></div>
+    </article>
+    <article class="col-5 data-surface">
+      <div class="window-summary-header">
+        <strong>分群摘要</strong>
+        <span class="section-note" id="segment-silhouette">轮廓系数：--</span>
+      </div>
+      <table class="definition-table">
+        <thead><tr><th>用户群</th><th class="numeric">人数</th><th class="numeric">占比</th><th class="numeric">平均 R</th><th class="numeric">平均 F</th></tr></thead>
+        <tbody id="segment-summary"><tr><td colspan="5" class="empty-cell">正在读取分群结果</td></tr></tbody>
+      </table>
+    </article>
+  </div>
+</section>
+
 <section class="page-section">
   <div class="section-heading">
     <h2>特征重要性</h2>
@@ -103,6 +125,7 @@
   (() => {
     const comparisonChart = App.createChart('comparisonChart');
     const featureChart = App.createChart('featureChart');
+    const segmentChart = App.createChart('rfmScatter');
 
     function setMetric(prefix, model) {
       ['auc', 'accuracy', 'f1', 'precision', 'recall'].forEach(key => {
@@ -178,6 +201,94 @@
       `).join('');
     }
 
+    function renderSegments(data) {
+      const colors = {
+        '高价值用户': App.palette.buy,
+        '活跃用户': App.palette.pv,
+        '潜力用户': App.palette.fav,
+        '流失风险用户': App.palette.cart
+      };
+      document.getElementById('segment-silhouette').textContent =
+        `轮廓系数：${Number(data.silhouette).toFixed(4)}`;
+      document.getElementById('segment-summary').innerHTML = data.segments.map(segment => `
+        <tr class="clickable-row" data-segment="${App.escape(segment.name)}" tabindex="0">
+          <td>${App.escape(segment.name)}</td>
+          <td class="numeric">${App.number(segment.users)}</td>
+          <td class="numeric">${App.percent(segment.share)}</td>
+          <td class="numeric">${Number(segment.avg_recency_days).toFixed(2)} 天</td>
+          <td class="numeric">${Number(segment.avg_frequency).toFixed(2)} 次</td>
+        </tr>
+      `).join('');
+      document.querySelectorAll('#segment-summary [data-segment]').forEach(row => {
+        const open = () => {
+          window.location.href = `/explorer?dataset=segments&segment_name=${encodeURIComponent(row.dataset.segment)}`;
+        };
+        row.addEventListener('click', open);
+        row.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            open();
+          }
+        });
+      });
+
+      const series = data.segments.map(segment => ({
+        name: segment.name,
+        type: 'scatter',
+        symbolSize: 6,
+        cursor: 'pointer',
+        itemStyle: { color: colors[segment.name] || App.palette.pv, opacity: 0.72 },
+        data: data.sample_users
+          .filter(user => user.segment === segment.name)
+          .map(user => [user.recency_days, user.frequency, user.user_id])
+      }));
+      segmentChart.setOption({
+        animation: false,
+        grid: { left: 54, right: 24, top: 52, bottom: 44 },
+        legend: { top: 8, left: 10, textStyle: { color: App.palette.muted, fontSize: 10 }, itemWidth: 10, itemHeight: 8 },
+        tooltip: {
+          trigger: 'item',
+          borderWidth: 1,
+          borderColor: App.palette.rule,
+          formatter: params => `${params.seriesName}<br>用户 ${params.value[2]}<br>R ${Number(params.value[0]).toFixed(2)} 天 · F ${params.value[1]} 次`
+        },
+        xAxis: {
+          type: 'value',
+          name: 'R（天）',
+          nameLocation: 'middle',
+          nameGap: 28,
+          nameTextStyle: { color: App.palette.muted, fontSize: 10 },
+          axisLabel: { color: App.palette.muted, fontSize: 10 },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        yAxis: {
+          type: 'value',
+          name: 'F（购买次数）',
+          nameTextStyle: { color: App.palette.muted, fontSize: 10 },
+          axisLabel: { color: App.palette.muted, fontSize: 10 },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        series
+      });
+      segmentChart.off('click');
+      segmentChart.on('click', params => {
+        if (params.seriesName) {
+          window.location.href = `/explorer?dataset=segments&segment_name=${encodeURIComponent(params.seriesName)}`;
+        }
+      });
+    }
+
+    async function loadSegments() {
+      try {
+        const data = await App.getJson('/api/segments');
+        renderSegments(data);
+      } catch (error) {
+        document.getElementById('segment-note').textContent = error.message;
+        document.getElementById('segment-summary').innerHTML =
+          '<tr><td colspan="5" class="empty-cell">运行 scripts/run_rfm.sh 后可查看用户分群</td></tr>';
+      }
+    }
+
     async function load() {
       try {
         const data = await App.getJson('/api/model');
@@ -190,7 +301,12 @@
     }
 
     load();
-    window.addEventListener('resize', () => { comparisonChart?.resize(); featureChart?.resize(); });
+    loadSegments();
+    window.addEventListener('resize', () => {
+      comparisonChart?.resize();
+      featureChart?.resize();
+      segmentChart?.resize();
+    });
   })();
 </script>
 {% endblock %}

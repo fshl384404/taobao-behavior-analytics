@@ -16,6 +16,9 @@
     <button type="button" data-dataset="categories" aria-pressed="false">
       品类表现 <span id="category-tab-count">--</span>
     </button>
+    <button type="button" data-dataset="segments" aria-pressed="false">
+      用户分群 <span id="segment-tab-count">--</span>
+    </button>
   </div>
 
   <div id="sessions-view">
@@ -162,6 +165,70 @@
       </div>
     </div>
   </div>
+
+  <div id="segments-view" class="is-hidden">
+    <div class="query-bar">
+      <label class="query-field">
+        <span>用户 ID</span>
+        <input id="segment-user-search" type="search" inputmode="numeric" placeholder="输入用户 ID">
+      </label>
+      <label class="query-field">
+        <span>用户群</span>
+        <select id="segment-filter">
+          <option value="all">全部用户群</option>
+        </select>
+      </label>
+      <label class="query-field">
+        <span>排序方式</span>
+        <select id="segment-sort">
+          <option value="frequency">购买次数从高到低</option>
+          <option value="recency_days">最近行为从近到远</option>
+          <option value="user_id">用户 ID 从小到大</option>
+        </select>
+      </label>
+      <label class="query-field compact">
+        <span>每页</span>
+        <select id="segment-page-size">
+          <option value="20" selected>20</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </label>
+      <div class="query-actions">
+        <button class="button-link" id="copy-query-segment" type="button">复制查询链接</button>
+        <button class="button-link" id="reset-segment-filter" type="button">重置筛选</button>
+        <button class="button-link primary" id="export-segments" type="button">导出当前结果</button>
+      </div>
+    </div>
+
+    <div class="result-bar">
+      <div class="result-copy">
+        <span id="segment-result-meta">正在读取用户分群</span>
+        <small id="segment-result-summary"></small>
+      </div>
+      <span id="segment-source-time"></span>
+    </div>
+
+    <div class="data-surface">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr><th>用户 ID</th><th>用户群</th><th class="numeric">R（天）</th><th class="numeric">F（购买次数）</th><th class="numeric">M（次数代理）</th></tr>
+          </thead>
+          <tbody id="segment-table-body">
+            <tr><td colspan="5" class="empty-cell">正在读取用户分群</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <span id="segment-page-meta">第 1 页</span>
+        <div>
+          <button class="button-link" id="segment-prev" type="button">上一页</button>
+          <button class="button-link" id="segment-next" type="button">下一页</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
 <div class="drawer-backdrop is-hidden" id="session-drawer" aria-hidden="true">
@@ -220,13 +287,15 @@
   (() => {
     const state = {
       sessions: { rows: [], page: 1, pageSize: 20, sortKey: 'score', sortDirection: 'desc' },
-      categories: { rows: [], page: 1, pageSize: 10, sortKey: 'buy' }
+      categories: { rows: [], page: 1, pageSize: 10, sortKey: 'buy' },
+      segments: { rows: [], page: 1, pageSize: 20, sortKey: 'frequency' }
     };
     let activeDataset = 'sessions';
     let updated = {};
     let drawerUser = null;
     let drawerTrigger = null;
     let featureMetadata = [];
+    let segmentData = { segments: [], users: 0, silhouette: null };
     let currentDetail = null;
     let pathExpanded = false;
     let drawerRequestId = 0;
@@ -269,12 +338,20 @@
       params.set('category_sort', document.getElementById('category-sort').value);
       params.set('category_page', String(state.categories.page));
       params.set('category_size', String(state.categories.pageSize));
+      params.set('segment_user', document.getElementById('segment-user-search').value.trim());
+      params.set('segment_name', document.getElementById('segment-filter').value);
+      params.set('segment_sort', document.getElementById('segment-sort').value);
+      params.set('segment_page', String(state.segments.page));
+      params.set('segment_size', String(state.segments.pageSize));
       history.replaceState(null, '', `${location.pathname}?${params.toString()}`);
     }
 
     function applyUrlState() {
       const params = new URLSearchParams(location.search);
-      const dataset = params.get('dataset') === 'categories' ? 'categories' : 'sessions';
+      const requestedDataset = params.get('dataset');
+      const dataset = ['categories', 'segments'].includes(requestedDataset)
+        ? requestedDataset
+        : 'sessions';
       updateActiveDataset(dataset);
 
       document.getElementById('session-search').value = params.get('user') || '';
@@ -295,6 +372,14 @@
       state.categories.pageSize = Number(document.getElementById('category-page-size').value);
       state.categories.page = Math.max(1, Number(params.get('category_page') || 1));
       state.categories.sortKey = document.getElementById('category-sort').value;
+
+      document.getElementById('segment-user-search').value = params.get('segment_user') || '';
+      document.getElementById('segment-filter').value = params.get('segment_name') || 'all';
+      document.getElementById('segment-sort').value = params.get('segment_sort') || 'frequency';
+      document.getElementById('segment-page-size').value = params.get('segment_size') || '20';
+      state.segments.pageSize = Number(document.getElementById('segment-page-size').value);
+      state.segments.page = Math.max(1, Number(params.get('segment_page') || 1));
+      state.segments.sortKey = document.getElementById('segment-sort').value;
     }
 
     async function copyText(text, button, successText) {
@@ -435,6 +520,53 @@
       syncUrl();
     }
 
+    function filteredSegments() {
+      const search = document.getElementById('segment-user-search').value.trim();
+      const segment = document.getElementById('segment-filter').value;
+      const rows = state.segments.rows.filter(row => {
+        if (search && !String(row.user_id).includes(search)) return false;
+        if (segment !== 'all' && row.segment !== segment) return false;
+        return true;
+      });
+      const key = state.segments.sortKey;
+      rows.sort((a, b) => {
+        if (key === 'recency_days') return a.recency_days - b.recency_days;
+        if (key === 'user_id') return a.user_id - b.user_id;
+        return b.frequency - a.frequency || a.recency_days - b.recency_days;
+      });
+      return rows;
+    }
+
+    function renderSegments() {
+      const rows = filteredSegments();
+      const averageRecency = rows.length
+        ? rows.reduce((sum, row) => sum + row.recency_days, 0) / rows.length
+        : null;
+      const averageFrequency = rows.length
+        ? rows.reduce((sum, row) => sum + row.frequency, 0) / rows.length
+        : null;
+      document.getElementById('segment-result-meta').textContent =
+        `筛选结果 ${App.number(rows.length)} 条 / 抽样 ${App.number(state.segments.rows.length)} 条`;
+      document.getElementById('segment-result-summary').textContent =
+        `全量用户 ${App.number(segmentData.users)} · 平均 R ${averageRecency === null ? '--' : averageRecency.toFixed(2)} 天 · 平均 F ${averageFrequency === null ? '--' : averageFrequency.toFixed(2)} 次`;
+      updatePagination('segments', rows.length);
+
+      const visible = rows.slice(
+        (state.segments.page - 1) * state.segments.pageSize,
+        state.segments.page * state.segments.pageSize
+      );
+      document.getElementById('segment-table-body').innerHTML = visible.map(row => `
+        <tr>
+          <td class="id">${row.user_id}</td>
+          <td>${App.escape(row.segment)}</td>
+          <td class="numeric">${Number(row.recency_days).toFixed(2)}</td>
+          <td class="numeric">${App.number(row.frequency)}</td>
+          <td class="numeric">${App.number(row.monetary)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="empty-cell">当前条件下没有匹配用户</td></tr>';
+      syncUrl();
+    }
+
     function openDrawer(userId, sessionNo, trigger) {
       const row = state.sessions.rows.find(item => item.user_id === userId && item.session_no === sessionNo);
       if (!row) return;
@@ -556,6 +688,7 @@
       });
       document.getElementById('sessions-view').classList.toggle('is-hidden', name !== 'sessions');
       document.getElementById('categories-view').classList.toggle('is-hidden', name !== 'categories');
+      document.getElementById('segments-view').classList.toggle('is-hidden', name !== 'segments');
       syncUrl();
     }
 
@@ -576,7 +709,14 @@
 
     async function load() {
       try {
-        const data = await App.getJson('/api/explorer');
+        const [explorerResult, segmentResult] = await Promise.allSettled([
+          App.getJson('/api/explorer'),
+          App.getJson('/api/segments')
+        ]);
+        if (explorerResult.status !== 'fulfilled') {
+          throw explorerResult.reason;
+        }
+        const data = explorerResult.value;
         state.sessions.rows = data.sessions || [];
         state.categories.rows = data.categories || [];
         featureMetadata = data.feature_metadata || [];
@@ -586,9 +726,30 @@
         document.getElementById('explorer-updated').textContent = '结果已加载';
         document.getElementById('session-source-time').textContent = updated.sessions ? `文件更新：${updated.sessions}` : '';
         document.getElementById('category-source-time').textContent = updated.categories ? `文件更新：${updated.categories}` : '';
+
+        const segmentSelect = document.getElementById('segment-filter');
+        segmentSelect.innerHTML = '<option value="all">全部用户群</option>';
+        if (segmentResult.status === 'fulfilled') {
+          segmentData = segmentResult.value;
+          state.segments.rows = segmentData.sample_users || [];
+          for (const segment of segmentData.segments || []) {
+            const option = document.createElement('option');
+            option.value = segment.name;
+            option.textContent = `${segment.name}（${App.number(segment.users)}）`;
+            segmentSelect.appendChild(option);
+          }
+          document.getElementById('segment-tab-count').textContent = App.number(segmentData.users);
+          document.getElementById('segment-source-time').textContent =
+            `文件更新：${segmentData.generated_at || '--'}`;
+        } else {
+          document.getElementById('segment-tab-count').textContent = '0';
+          document.getElementById('segment-result-meta').textContent = '用户分群结果尚未生成';
+          document.getElementById('segment-result-summary').textContent = '运行 scripts/run_rfm.sh';
+        }
         applyUrlState();
         renderSessions();
         renderCategories();
+        renderSegments();
       } catch (error) {
         App.showError(error.message);
       }
@@ -636,6 +797,16 @@
       document.getElementById(id).addEventListener('change', handler);
     });
 
+    ['segment-user-search', 'segment-filter', 'segment-sort'].forEach(id => {
+      const handler = () => {
+        state.segments.page = 1;
+        state.segments.sortKey = document.getElementById('segment-sort').value;
+        renderSegments();
+      };
+      document.getElementById(id).addEventListener('input', handler);
+      document.getElementById(id).addEventListener('change', handler);
+    });
+
     document.getElementById('session-page-size').addEventListener('change', event => {
       state.sessions.pageSize = Number(event.target.value);
       state.sessions.page = 1;
@@ -646,10 +817,17 @@
       state.categories.page = 1;
       renderCategories();
     });
+    document.getElementById('segment-page-size').addEventListener('change', event => {
+      state.segments.pageSize = Number(event.target.value);
+      state.segments.page = 1;
+      renderSegments();
+    });
     document.getElementById('session-prev').addEventListener('click', () => { state.sessions.page -= 1; renderSessions(); });
     document.getElementById('session-next').addEventListener('click', () => { state.sessions.page += 1; renderSessions(); });
     document.getElementById('category-prev').addEventListener('click', () => { state.categories.page -= 1; renderCategories(); });
     document.getElementById('category-next').addEventListener('click', () => { state.categories.page += 1; renderCategories(); });
+    document.getElementById('segment-prev').addEventListener('click', () => { state.segments.page -= 1; renderSegments(); });
+    document.getElementById('segment-next').addEventListener('click', () => { state.segments.page += 1; renderSegments(); });
 
     document.querySelectorAll('[data-sort-dataset="sessions"]').forEach(button => {
       button.addEventListener('click', () => {
@@ -670,6 +848,10 @@
       copyText(location.href, event.currentTarget, '链接已复制');
     });
     document.getElementById('copy-query-category').addEventListener('click', event => {
+      syncUrl();
+      copyText(location.href, event.currentTarget, '链接已复制');
+    });
+    document.getElementById('copy-query-segment').addEventListener('click', event => {
       syncUrl();
       copyText(location.href, event.currentTarget, '链接已复制');
     });
@@ -697,6 +879,17 @@
       renderCategories();
     });
 
+    document.getElementById('reset-segment-filter').addEventListener('click', () => {
+      document.getElementById('segment-user-search').value = '';
+      document.getElementById('segment-filter').value = 'all';
+      document.getElementById('segment-sort').value = 'frequency';
+      document.getElementById('segment-page-size').value = '20';
+      state.segments.page = 1;
+      state.segments.pageSize = 20;
+      state.segments.sortKey = 'frequency';
+      renderSegments();
+    });
+
     document.getElementById('export-sessions').addEventListener('click', () => {
       downloadCsv(
         'session-scores.csv',
@@ -714,6 +907,20 @@
         ['category_id', 'pv', 'buy', 'pv_users', 'buy_users', 'conversion'],
         filteredCategories().map(row => [
           row.category_id, row.pv, row.buy, row.pv_users, row.buy_users, row.conversion.toFixed(6)
+        ])
+      );
+    });
+
+    document.getElementById('export-segments').addEventListener('click', () => {
+      downloadCsv(
+        'rfm-user-segments.csv',
+        ['user_id', 'segment', 'recency_days', 'frequency', 'monetary'],
+        filteredSegments().map(row => [
+          row.user_id,
+          row.segment,
+          row.recency_days.toFixed(4),
+          row.frequency,
+          row.monetary
         ])
       );
     });

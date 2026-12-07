@@ -14,6 +14,7 @@ end-to-end offline and streaming analytics workflow.
 - Display live metrics, offline analysis, model evaluation and query tools in a six-page web application.
 - Preserve explorer filters, sorting and pagination in the page URL.
 - Show session feature values and reconstructed event paths in a drill-down drawer.
+- Segment users into four RFM groups with Spark KMeans.
 
 ## Architecture
 
@@ -52,7 +53,8 @@ Spark Structured Streaming --> metrics.json / scores.json --> Flask
 ```text
 .
 ├── ml/
-│   └── TrainModel.java
+│   ├── TrainModel.java
+│   └── RfmSegmentation.java
 ├── rt/
 │   ├── RealtimeJob.java
 │   ├── producer.py
@@ -67,6 +69,7 @@ Spark Structured Streaming --> metrics.json / scores.json --> Flask
 │   ├── build_session_dataset.sh
 │   ├── run_ml.sh
 │   ├── build_session_details.py
+│   ├── run_rfm.sh
 │   ├── run_realtime.sh
 │   ├── start_flask.sh
 │   ├── restart_demo.sh
@@ -129,6 +132,7 @@ bash scripts/offline_analysis.sh
 bash scripts/build_session_dataset.sh
 bash scripts/run_ml.sh
 python3 scripts/build_session_details.py
+bash scripts/run_rfm.sh
 ```
 
 ## Web Routes
@@ -164,3 +168,16 @@ The current implementation is a single-node demonstration environment. The
 streaming scorer aggregates each micro-batch by user; it does not yet maintain
 cross-batch session state. The Flask development server is also intended for
 local demonstration rather than production deployment.
+
+The RFM KMeans model uses `k=4`, random seed `42`, and standardized R/F/M
+features. The generated segmentation JSON includes cluster summaries and up to
+100 sampled users per cluster.
+
+| RFM Segment | Users | Share | Avg. Recency | Avg. Frequency |
+| --- | ---: | ---: | ---: | ---: |
+| High-value users | 2,763 | 5.59% | 2.10 days | 9.86 |
+| Active users | 16,916 | 34.25% | 2.07 days | 3.23 |
+| Potential users | 21,207 | 42.93% | 2.06 days | 0.42 |
+| Churn-risk users | 8,510 | 17.23% | 2.62 days | 1.06 |
+
+Silhouette score: `0.4979`.
