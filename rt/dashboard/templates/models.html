@@ -2,7 +2,7 @@
 
 {% block title %}转化模型 · 淘宝用户行为分析{% endblock %}
 {% block page_title %}转化模型{% endblock %}
-{% block page_description %}使用 30 分钟无操作切分会话，并以浏览、收藏、加购和会话时长等 11 个特征预测会话内是否购买。{% endblock %}
+{% block page_description %}以会话第 8 个行为作为预测时点，仅使用该时点之前的浏览、收藏、加购和会话时长特征，预测之后是否购买。{% endblock %}
 {% block actions %}
   <span class="range-tag">{{ model_metrics.version }}</span>
 {% endblock %}
@@ -11,13 +11,13 @@
 <section class="page-section">
   <div class="section-heading">
     <h2>模型指标</h2>
-    <p>同一测试集：162,500 个会话；训练集与测试集按 80% / 20% 随机划分。</p>
+    <p id="model-test-meta">按预测时间点切分训练集与测试集。</p>
   </div>
   <div class="model-summary">
     <div class="model-score-primary">
       <span>GBT 测试集 AUC</span>
       <strong id="model-auc">--</strong>
-      <small>{{ model_metrics.dataset.sessions | int }} 个训练会话</small>
+      <small id="model-train-count">{{ model_metrics.dataset.train | int }} 个训练预测样本</small>
     </div>
     <table class="model-metrics-table">
       <thead><tr><th>指标</th><th>逻辑回归 LR</th><th>梯度提升树 GBT</th></tr></thead>
@@ -52,8 +52,8 @@
           <tr><th>购买</th><th>未购买</th></tr>
         </thead>
         <tbody>
-          <tr><th>购买</th><td class="correct">12,188<small>TP</small></td><td>2,952<small>FN</small></td></tr>
-          <tr><th>未购买</th><td>22,930<small>FP</small></td><td class="correct">124,430<small>TN</small></td></tr>
+          <tr><th>购买</th><td class="correct"><span id="conf-tp">--</span><small>TP</small></td><td><span id="conf-fn">--</span><small>FN</small></td></tr>
+          <tr><th>未购买</th><td><span id="conf-fp">--</span><small>FP</small></td><td class="correct"><span id="conf-tn">--</span><small>TN</small></td></tr>
         </tbody>
       </table>
     </article>
@@ -99,7 +99,7 @@
   <div class="method-sequence">
     <article><span>1</span><strong>会话切分</strong><p>同一用户相邻行为间隔超过 30 分钟时开启新会话。</p></article>
     <article><span>2</span><strong>特征构造</strong><p>统计浏览、收藏、加购、独立商品数、品类数和会话时长。</p></article>
-    <article><span>3</span><strong>不平衡处理</strong><p>正样本占 9.32%，使用类别权重调整正负样本贡献。</p></article>
+    <article><span>3</span><strong>不平衡处理</strong><p>正样本占 {{ "%.2f"|format(model_metrics.dataset.positive_rate * 100) }}%，使用类别权重调整正负样本贡献。</p></article>
     <article><span>4</span><strong>模型比较</strong><p>使用同一测试集比较逻辑回归与梯度提升树。</p></article>
   </div>
 </section>
@@ -137,6 +137,14 @@
     function renderCharts(metrics) {
       const [lr, gbt] = metrics.models;
       document.getElementById('model-auc').textContent = gbt.auc.toFixed(4);
+      document.getElementById('model-test-meta').textContent =
+        `测试集：${App.number(metrics.dataset.test)} 个预测样本；训练集：${App.number(metrics.dataset.train)} 个预测样本。`;
+      document.getElementById('model-train-count').textContent =
+        `${App.number(metrics.dataset.train)} 个训练预测样本`;
+      document.getElementById('conf-tp').textContent = App.number(gbt.confusion.tp);
+      document.getElementById('conf-fp').textContent = App.number(gbt.confusion.fp);
+      document.getElementById('conf-tn').textContent = App.number(gbt.confusion.tn);
+      document.getElementById('conf-fn').textContent = App.number(gbt.confusion.fn);
       setMetric('lr', lr);
       setMetric('gbt', gbt);
       const names = ['AUC', 'Accuracy', 'F1', 'Precision', 'Recall'];

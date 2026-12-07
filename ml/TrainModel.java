@@ -54,20 +54,32 @@ public class TrainModel {
         VectorAssembler assembler = new VectorAssembler()
                 .setInputCols(FEATURES)
                 .setOutputCol("features");
-        Dataset<Row> data = assembler.transform(raw)
-                .select("user_id", "session_no", "label", "features");
+        Dataset<Row> data = assembler.transform(raw);
 
-        // 类别权重，缓解正负样本不平衡
-        double wPos = total / (2.0 * pos);
-        double wNeg = total / (2.0 * neg);
-        Dataset<Row> weighted = data.withColumn("weight",
+        Dataset<Row> trainRaw;
+        Dataset<Row> testRaw;
+        if (Arrays.asList(data.columns()).contains("dataset_split")) {
+            trainRaw = data.filter(col("dataset_split").equalTo("train"));
+            testRaw = data.filter(col("dataset_split").equalTo("test"));
+            System.out.println("评估方式: 按预测时间点切分");
+        } else {
+            Dataset<Row>[] splits = data.randomSplit(new double[]{0.8, 0.2}, 42L);
+            trainRaw = splits[0];
+            testRaw = splits[1];
+            System.out.println("评估方式: 随机 80/20 切分");
+        }
+
+        long trainCount = trainRaw.count();
+        long trainPos = trainRaw.filter(col("label").equalTo(1.0)).count();
+        long trainNeg = trainCount - trainPos;
+        double wPos = trainCount / (2.0 * Math.max(trainPos, 1));
+        double wNeg = trainCount / (2.0 * Math.max(trainNeg, 1));
+        Dataset<Row> train = trainRaw.withColumn("weight",
                 when(col("label").equalTo(1.0), wPos).otherwise(wNeg));
+        Dataset<Row> test = testRaw.cache();
         System.out.printf("类别权重: 正=%.3f，负=%.3f%n", wPos, wNeg);
-
-        Dataset<Row>[] splits = weighted.randomSplit(new double[]{0.8, 0.2}, 42L);
-        Dataset<Row> train = splits[0].cache();
-        Dataset<Row> test = splits[1].cache();
-        System.out.println("训练集: " + train.count() + "，测试集: " + test.count());
+        train = train.cache();
+        System.out.println("训练集: " + trainCount + "，测试集: " + test.count());
 
         // 基线：全部预测为购买
         double baselineAcc = test.filter(col("label").equalTo(1.0)).count() * 1.0 / test.count();
@@ -121,10 +133,10 @@ public class TrainModel {
         gbtModel.write().overwrite().save(modelBase + "/gbt");
         System.out.println("模型已保存: " + modelBase + "/lr, " + modelBase + "/gbt");
 
-        // 用 GBT 给全部用户打分，输出 Top100 高潜用户
-        Dataset<Row> scored = gbtModel.transform(data)
+        // 用 GBT 给测试时间段的预测样本打分，输出 Top100 高潜用户
+        Dataset<Row> scored = gbtModel.transform(test)
                 .withColumn("score", vector_to_array(col("probability"), "float64").getItem(1))
-                    .select("user_id", "session_no", "label", "score")
+                    .select("user_id", "session_no", "prediction_ts", "label", "score")
                 .orderBy(col("score").desc())
                 .limit(100);
         scored.coalesce(1).write().mode("overwrite")

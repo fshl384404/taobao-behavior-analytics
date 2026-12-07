@@ -248,6 +248,7 @@
     <dl class="info-list drawer-details">
       <div><dt>用户 ID</dt><dd id="drawer-user">--</dd></div>
       <div><dt>会话号</dt><dd id="drawer-session">--</dd></div>
+      <div><dt>预测时点</dt><dd id="drawer-prediction-time">--</dd></div>
       <div><dt>实际结果</dt><dd id="drawer-label">--</dd></div>
       <div><dt>概率排名</dt><dd id="drawer-rank">--</dd></div>
       <div><dt>同区间会话</dt><dd id="drawer-band-count">--</dd></div>
@@ -272,6 +273,7 @@
       <ol class="behavior-path" id="drawer-path">
         <li class="empty-state">正在读取行为记录</li>
       </ol>
+      <p class="path-note">前 8 条行为生成模型特征；后续行为仅用于展示会话走向，不参与该次预测。</p>
       <button class="button-link is-hidden" id="toggle-path" type="button">展开全部行为</button>
     </section>
     <p class="drawer-note">预测概率用于会话排序，不代表经过校准的真实成交概率。</p>
@@ -583,6 +585,7 @@
       document.getElementById('drawer-range').textContent = range;
       document.getElementById('drawer-user').textContent = row.user_id;
       document.getElementById('drawer-session').textContent = `#${row.session_no}`;
+      document.getElementById('drawer-prediction-time').textContent = '--';
       document.getElementById('drawer-label').textContent = row.label ? '购买' : '未购买';
       document.getElementById('drawer-rank').textContent = `第 ${rank} / ${state.sessions.rows.length} 名`;
       document.getElementById('drawer-band-count').textContent = `${bandCount} 个`;
@@ -646,14 +649,22 @@
       const path = detail.path || [];
       const visible = pathExpanded ? path : path.slice(0, 12);
       document.getElementById('drawer-path-count').textContent =
-        `共 ${App.number(detail.event_count)} 条行为${detail.path_truncated ? ' · 明细保留前 80 条' : ''}`;
-      document.getElementById('drawer-path').innerHTML = visible.map(event => `
-        <li data-behavior="${App.escape(event.behavior_type)}">
-          <time>${App.escape(event.time)}</time>
-          <strong>${labels[event.behavior_type] || App.escape(event.behavior_type)}</strong>
-          <span>商品 ${event.item_id} · 品类 ${event.category_id}</span>
-        </li>
-      `).join('') || '<li class="empty-state">该会话没有可显示的行为记录</li>';
+        `共 ${App.number(detail.event_count)} 条行为 · 前 ${detail.model_event_count || 8} 条用于特征${detail.path_truncated ? ' · 明细保留前 80 条' : ''}`;
+      const rows = [];
+      visible.forEach((event, index) => {
+        if (index === (detail.model_event_count || 8)) {
+          rows.push('<li class="prediction-boundary"><span></span>预测时点，后续行为不参与模型</li>');
+        }
+        rows.push(`
+          <li data-behavior="${App.escape(event.behavior_type)}">
+            <time>${App.escape(event.time)}</time>
+            <strong>${labels[event.behavior_type] || App.escape(event.behavior_type)}</strong>
+            <span>商品 ${event.item_id} · 品类 ${event.category_id}</span>
+          </li>
+        `);
+      });
+      document.getElementById('drawer-path').innerHTML =
+        rows.join('') || '<li class="empty-state">该会话没有可显示的行为记录</li>';
       const toggle = document.getElementById('toggle-path');
       const canExpand = path.length > 12;
       toggle.classList.toggle('is-hidden', !canExpand);
@@ -666,6 +677,7 @@
         const detail = await App.getJson(`/api/session/${userId}/${sessionNo}`);
         if (requestId !== drawerRequestId) return;
         currentDetail = detail;
+        document.getElementById('drawer-prediction-time').textContent = detail.prediction_time || '--';
         document.getElementById('drawer-detail-status').textContent = '特征已加载';
         renderFeatures(detail);
         renderPath(detail);

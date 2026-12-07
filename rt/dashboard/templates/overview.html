@@ -2,7 +2,7 @@
 
 {% block title %}数据总览 · 淘宝用户行为分析{% endblock %}
 {% block page_title %}数据总览{% endblock %}
-{% block page_description %}淘宝用户行为抽样数据，覆盖 2017-11-20 至 2017-12-04。实时指标来自最近一个 5 秒处理批次。{% endblock %}
+{% block page_description %}淘宝用户行为抽样数据，覆盖 2017-11-20 至 2017-12-04。实时指标来自最近一个 5 秒批次，模型在会话第 8 个行为后完成一次预测。{% endblock %}
 {% block actions %}
   <span class="range-tag" id="overview-updated">等待实时数据</span>
 {% endblock %}
@@ -55,10 +55,10 @@
     <div class="table-scroll">
       <table class="data-table">
         <thead>
-          <tr><th class="numeric">排名</th><th>用户 ID</th><th>预测购买概率</th><th>概率区间</th><th class="numeric">批次时间</th></tr>
+          <tr><th class="numeric">排名</th><th>用户 ID</th><th class="numeric">预测时点</th><th class="numeric">建模行为数</th><th class="numeric">累计批次</th><th>预测购买概率</th><th>概率区间</th><th class="numeric">批次时间</th></tr>
         </thead>
         <tbody id="overview-sessions">
-          <tr><td colspan="5" class="empty-cell">等待模型输出</td></tr>
+          <tr><td colspan="8" class="empty-cell">等待模型输出</td></tr>
         </tbody>
       </table>
     </div>
@@ -130,11 +130,14 @@
         return `<tr>
           <td class="numeric">${String(index + 1).padStart(2, '0')}</td>
           <td class="id">${App.escape(row.user)}</td>
+          <td class="numeric">${App.escape(row.prediction_time || '--')}</td>
+          <td class="numeric">${App.number(row.event_count || 8)}</td>
+          <td class="numeric">${App.number(row.batches || 1)}</td>
           <td><span class="score-bar"><i style="width:${(row.score * 100).toFixed(1)}%"></i></span><span class="score-value">${App.percent(row.score)}</span></td>
           <td><span class="range-tag ${level}">${label}</span></td>
           <td class="numeric">${App.escape(updated || '--')}</td>
         </tr>`;
-      }).join('') || '<tr><td colspan="5" class="empty-cell">本批次暂无打分结果</td></tr>';
+      }).join('') || '<tr><td colspan="8" class="empty-cell">本批次暂无打分结果</td></tr>';
     }
 
     function renderFunnel(rows) {

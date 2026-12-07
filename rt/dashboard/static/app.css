@@ -771,6 +771,20 @@ body.drawer-open { overflow: hidden; }
 .behavior-path time { color: var(--muted); font-family: var(--font-number); font-size: 9px; font-variant-numeric: tabular-nums; }
 .behavior-path strong { color: var(--ink); font-size: 10px; font-weight: 600; }
 .behavior-path span { overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.behavior-path .prediction-boundary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 9px 0;
+  padding: 8px 0;
+  color: var(--ink-2);
+  border-top: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule-strong);
+  font-size: 9px;
+}
+.behavior-path .prediction-boundary::before { display: none; }
+.prediction-boundary span { width: 18px; height: 2px; background: var(--cart); }
+.path-note { margin: 10px 0 0; color: var(--muted); font-size: 9px; line-height: 1.6; }
 .drawer-section > .button-link { margin-top: 10px; }
 
 .definition-table { width: 100%; border-collapse: collapse; }

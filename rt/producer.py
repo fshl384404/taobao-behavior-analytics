@@ -38,6 +38,7 @@ def load_events(limit=30000):
 
 def main():
     events = load_events()
+    events.sort(key=lambda event: event["ts"])
     print("待发送事件:", len(events), flush=True)
 
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

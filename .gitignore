@@ -9,6 +9,7 @@ rt/*.jar
 rt/*.log
 rt/metrics.json
 rt/scores.json
+rt/checkpoint-session/
 
 # Python and editor caches
 __pycache__/

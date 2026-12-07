@@ -2,7 +2,7 @@
 
 {% block title %}实时数据 · 淘宝用户行为分析{% endblock %}
 {% block page_title %}实时数据{% endblock %}
-{% block page_description %}Spark Structured Streaming 将 Socket 事件按 5 秒批次聚合，并调用 GBT 模型计算会话购买概率。{% endblock %}
+{% block page_description %}Spark Structured Streaming 使用跨批次会话状态累积行为，在会话第 8 个行为后调用 GBT 模型完成一次预测。{% endblock %}
 {% block actions %}
   <span class="range-tag" id="realtime-updated">等待数据</span>
 {% endblock %}
@@ -51,9 +51,9 @@
     <div class="table-scroll">
       <table class="data-table">
         <thead>
-          <tr><th class="numeric">排名</th><th>用户 ID</th><th>预测购买概率</th><th>概率区间</th><th class="numeric">批次时间</th></tr>
+          <tr><th class="numeric">排名</th><th>用户 ID</th><th class="numeric">预测时点</th><th class="numeric">建模行为数</th><th class="numeric">累计批次</th><th>预测购买概率</th><th>概率区间</th><th class="numeric">批次时间</th></tr>
         </thead>
-        <tbody id="realtime-sessions"><tr><td colspan="5" class="empty-cell">等待模型输出</td></tr></tbody>
+        <tbody id="realtime-sessions"><tr><td colspan="8" class="empty-cell">等待模型输出</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -81,7 +81,9 @@
         <tr><td>去重用户数</td><td><code>count(distinct user_id)</code></td><td>当前批次不同用户数量</td></tr>
         <tr><td>加购率</td><td><code>cart / pv</code></td><td>加购事件数相对浏览事件数</td></tr>
         <tr><td>购买率</td><td><code>buy / pv</code></td><td>购买事件数相对浏览事件数</td></tr>
-        <tr><td>会话概率</td><td><code>GBTClassifier probability</code></td><td>模型输出值，用于排序，不代表真实成交概率校准</td></tr>
+        <tr><td>预测时点</td><td><code>event_count = 8</code></td><td>会话前 8 个行为完成后生成一次预测</td></tr>
+        <tr><td>累计批次</td><td><code>state batch count</code></td><td>该会话状态由多少个 5 秒微批共同累积</td></tr>
+        <tr><td>预测概率</td><td><code>GBTClassifier probability</code></td><td>模型输出值，用于排序，不代表真实成交概率校准</td></tr>
       </tbody>
     </table>
   </div>
@@ -111,11 +113,14 @@
         return `<tr>
           <td class="numeric">${String(index + 1).padStart(2, '0')}</td>
           <td class="id">${App.escape(row.user)}</td>
+          <td class="numeric">${App.escape(row.prediction_time || '--')}</td>
+          <td class="numeric">${App.number(row.event_count || 8)}</td>
+          <td class="numeric">${App.number(row.batches || 1)}</td>
           <td><span class="score-bar"><i style="width:${(row.score * 100).toFixed(1)}%"></i></span><span class="score-value">${App.percent(row.score)}</span></td>
           <td><span class="range-tag ${level}">${label}</span></td>
           <td class="numeric">${App.escape(latestMetrics.updated || '--')}</td>
         </tr>`;
-      }).join('') || '<tr><td colspan="5" class="empty-cell">当前筛选下没有会话</td></tr>';
+      }).join('') || '<tr><td colspan="8" class="empty-cell">当前筛选下没有会话</td></tr>';
     }
 
     function renderBehavior(metrics) {

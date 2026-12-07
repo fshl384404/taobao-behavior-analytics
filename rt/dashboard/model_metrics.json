@@ -1,57 +1,114 @@
 {
-  "version": "GBT-v0.3.0",
+  "version": "Point-in-Time GBT v1.0",
   "dataset": {
-    "sessions": 813360,
-    "positive": 75843,
-    "negative": 737517,
-    "positive_rate": 0.0932,
-    "train": 650860,
-    "test": 162500
+    "samples": 179802,
+    "positive": 15698,
+    "negative": 164104,
+    "positive_rate": 0.0873,
+    "train": 129922,
+    "test": 49880,
+    "prediction_rule": "After the first 8 events in each 30-minute session"
   },
   "baseline": {
-    "name": "全部预测为购买",
+    "name": "All positive",
     "auc": 0.5,
-    "accuracy": 0.0932,
-    "f1": 0.1706
+    "accuracy": 0.0817,
+    "f1": 0.1511
   },
   "models": [
     {
       "name": "逻辑回归",
       "short_name": "LR",
-      "auc": 0.8145,
-      "accuracy": 0.8083,
-      "f1": 0.8409,
-      "precision": 0.9001,
-      "recall": 0.8083,
-      "confusion": {"tp": 10546, "fp": 26562, "tn": 120798, "fn": 4594}
+      "auc": 0.6194,
+      "accuracy": 0.6154,
+      "f1": 0.7022,
+      "precision": 0.8726,
+      "recall": 0.6154,
+      "confusion": {
+        "tp": 2261,
+        "fp": 17372,
+        "tn": 28433,
+        "fn": 1814
+      }
     },
     {
       "name": "梯度提升树",
       "short_name": "GBT",
-      "auc": 0.9206,
-      "accuracy": 0.8407,
-      "f1": 0.8666,
-      "precision": 0.9182,
-      "recall": 0.8407,
-      "confusion": {"tp": 12188, "fp": 22930, "tn": 124430, "fn": 2952}
+      "auc": 0.6176,
+      "accuracy": 0.6206,
+      "f1": 0.7064,
+      "precision": 0.8714,
+      "recall": 0.6206,
+      "confusion": {
+        "tp": 2199,
+        "fp": 17048,
+        "tn": 28757,
+        "fn": 1876
+      }
     }
   ],
   "features": [
-    {"name": "view_per_item", "label": "人均商品浏览深度", "importance": 0.3524},
-    {"name": "duration_sec", "label": "会话持续时间", "importance": 0.2948},
-    {"name": "cart_view_ratio", "label": "加购 / 浏览比", "importance": 0.1346},
-    {"name": "fav_view_ratio", "label": "收藏 / 浏览比", "importance": 0.0801},
-    {"name": "cart_cnt", "label": "加购次数", "importance": 0.0407},
-    {"name": "unique_items", "label": "独立商品数", "importance": 0.0324},
-    {"name": "cat_cnt", "label": "跨品类数", "importance": 0.022},
-    {"name": "view_cnt", "label": "浏览次数", "importance": 0.0175},
-    {"name": "fav_cnt", "label": "收藏次数", "importance": 0.0125},
-    {"name": "start_hour", "label": "开始时段", "importance": 0.0111},
-    {"name": "weekday", "label": "星期", "importance": 0.0019}
+    {
+      "name": "duration_sec",
+      "label": "预测时点前的会话时长",
+      "importance": 0.2137
+    },
+    {
+      "name": "start_hour",
+      "label": "会话开始时点",
+      "importance": 0.1931
+    },
+    {
+      "name": "cat_cnt",
+      "label": "预测时点前的跨品类数",
+      "importance": 0.1332
+    },
+    {
+      "name": "view_per_item",
+      "label": "人均商品浏览深度",
+      "importance": 0.1327
+    },
+    {
+      "name": "weekday",
+      "label": "星期",
+      "importance": 0.0853
+    },
+    {
+      "name": "unique_items",
+      "label": "预测时点前的独立商品数",
+      "importance": 0.0526
+    },
+    {
+      "name": "fav_view_ratio",
+      "label": "收藏 / 浏览比",
+      "importance": 0.052
+    },
+    {
+      "name": "cart_view_ratio",
+      "label": "加购 / 浏览比",
+      "importance": 0.0413
+    },
+    {
+      "name": "cart_cnt",
+      "label": "预测时点前的加购次数",
+      "importance": 0.0345
+    },
+    {
+      "name": "view_cnt",
+      "label": "预测时点前的浏览次数",
+      "importance": 0.0329
+    },
+    {
+      "name": "fav_cnt",
+      "label": "预测时点前的收藏次数",
+      "importance": 0.0287
+    }
   ],
   "notes": [
-    "标签表示会话内是否发生购买行为。",
-    "训练集与测试集按 80% / 20% 随机拆分。",
-    "使用类别权重缓解正负样本不平衡。"
+    "每个会话只生成一个预测样本，预测时点为会话第 8 个行为之后。",
+    "特征只使用预测时点之前的行为。",
+    "标签表示预测时点之后、同一会话内是否发生购买。",
+    "训练集使用 2017-11-25 至 12-01 的预测样本，测试集使用 12-02 至 12-03。",
+    "预测概率用于排序，尚未进行概率校准。"
   ]
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generate drill-down details for the top-scored sessions.
 
-The source CSV is streamed once. Only events belonging to target users are
-retained, then sessions are reconstructed with the same 30-minute rule used by
-the Hive session dataset.
+    The source CSV is streamed once. Only events belonging to target users are
+    retained, then sessions are reconstructed with the same 30-minute rule used by
+    the point-in-time dataset.
 """
 
 import csv
@@ -19,8 +19,6 @@ TOP_PATH = Path(os.environ.get("TOP_SESSIONS", ROOT / "ml" / "output" / "top_ses
 OUTPUT_PATH = Path(
     os.environ.get("SESSION_DETAILS", ROOT / "ml" / "output" / "session_details.json")
 )
-TRAIN_START = dt.datetime(2017, 11, 25).timestamp()
-TRAIN_END = dt.datetime(2017, 12, 4).timestamp()
 MAX_PATH_EVENTS = 80
 
 
@@ -34,6 +32,7 @@ def load_targets():
             targets[(user_id, session_no)] = {
                 "label": int(float(row["label"])),
                 "score": float(row["score"]),
+                "prediction_ts": int(float(row["prediction_ts"])),
             }
             by_user.setdefault(user_id, set()).add(session_no)
     return targets, by_user
@@ -55,8 +54,6 @@ def load_target_events(by_user):
                 timestamp = int(row[4])
             except ValueError:
                 continue
-            if timestamp < TRAIN_START or timestamp >= TRAIN_END:
-                continue
             events[user_id].append({
                 "user_id": user_id,
                 "item_id": int(row[1]),
@@ -68,22 +65,24 @@ def load_target_events(by_user):
 
 
 def session_detail(user_id, session_no, events, target):
+    prefix_events = events[:8]
     behaviors = {"pv": 0, "fav": 0, "cart": 0, "buy": 0}
-    for event in events:
+    for event in prefix_events:
         behaviors[event["behavior_type"]] = behaviors.get(event["behavior_type"], 0) + 1
-    start_ts = min(event["ts"] for event in events)
-    end_ts = max(event["ts"] for event in events)
-    unique_items = len({event["item_id"] for event in events})
-    category_count = len({event["category_id"] for event in events})
+    start_ts = min(event["ts"] for event in prefix_events)
+    end_ts = max(event["ts"] for event in prefix_events)
+    unique_items = len({event["item_id"] for event in prefix_events})
+    category_count = len({event["category_id"] for event in prefix_events})
     duration = end_ts - start_ts
     path = []
-    for event in events[:MAX_PATH_EVENTS]:
+    for index, event in enumerate(events[:MAX_PATH_EVENTS]):
         path.append({
             "time": dt.datetime.fromtimestamp(event["ts"]).strftime("%H:%M:%S"),
             "offset_sec": event["ts"] - start_ts,
             "behavior_type": event["behavior_type"],
             "item_id": event["item_id"],
             "category_id": event["category_id"],
+            "phase": "before" if index < 8 else "after",
         })
     return {
         "user_id": user_id,
@@ -91,8 +90,10 @@ def session_detail(user_id, session_no, events, target):
         "label": target["label"],
         "score": target["score"],
         "start_time": dt.datetime.fromtimestamp(start_ts).strftime("%Y-%m-%d %H:%M:%S"),
-        "end_time": dt.datetime.fromtimestamp(end_ts).strftime("%Y-%m-%d %H:%M:%S"),
+        "prediction_time": dt.datetime.fromtimestamp(target["prediction_ts"]).strftime("%Y-%m-%d %H:%M:%S"),
+        "end_time": dt.datetime.fromtimestamp(max(event["ts"] for event in events)).strftime("%Y-%m-%d %H:%M:%S"),
         "event_count": len(events),
+        "model_event_count": len(prefix_events),
         "path_truncated": len(events) > MAX_PATH_EVENTS,
         "features": {
             "duration_sec": duration,

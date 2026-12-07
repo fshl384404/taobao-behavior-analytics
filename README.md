@@ -9,7 +9,11 @@ end-to-end offline and streaming analytics workflow.
 - Load sampled behavior events into HDFS and Hive.
 - Build a date-partitioned Parquet table for analytical queries.
 - Calculate conversion funnel, hourly activity, weekday activity and category performance.
-- Train Logistic Regression and Gradient-Boosted Tree classifiers on session features.
+- Train Logistic Regression and Gradient-Boosted Tree classifiers on point-in-time session features.
+- Build leak-free point-in-time examples: prefix features are collected before
+  each prediction timestamp and the label uses only later purchase behavior.
+- Maintain real-time session state across micro-batches and score each session
+  once after its eighth behavior event.
 - Score current streaming micro-batch user aggregates with the trained GBT model.
 - Display live metrics, offline analysis, model evaluation and query tools in a six-page web application.
 - Preserve explorer filters, sorting and pagination in the page URL.
@@ -54,6 +58,7 @@ Spark Structured Streaming --> metrics.json / scores.json --> Flask
 .
 ├── ml/
 │   ├── TrainModel.java
+│   ├── BuildPointInTimeDataset.java
 │   └── RfmSegmentation.java
 ├── rt/
 │   ├── RealtimeJob.java
@@ -130,6 +135,7 @@ Rebuild the offline pipeline when required:
 bash scripts/load_hive.sh
 bash scripts/offline_analysis.sh
 bash scripts/build_session_dataset.sh
+bash scripts/build_point_in_time_dataset.sh
 bash scripts/run_ml.sh
 python3 scripts/build_session_details.py
 bash scripts/run_rfm.sh
@@ -161,13 +167,26 @@ JSON endpoints:
 
 | Model | AUC | Accuracy | F1 |
 | --- | ---: | ---: | ---: |
-| Logistic Regression | 0.8145 | 0.8083 | 0.8409 |
-| Gradient-Boosted Trees | 0.9206 | 0.8407 | 0.8666 |
+| Logistic Regression | 0.6194 | 0.6154 | 0.7022 |
+| Gradient-Boosted Trees | 0.6176 | 0.6206 | 0.7064 |
+
+Point-in-time dataset:
+
+- Prediction samples: 179,802
+- Positive samples: 15,698 (8.73%)
+- Training samples: 129,922
+- Test samples: 49,880
+- Prediction time: after the first 8 events in a 30-minute session
+
+The lower AUC is expected after removing features from after the prediction
+point. It measures future purchase prediction rather than full-session
+classification.
 
 The current implementation is a single-node demonstration environment. The
-streaming scorer aggregates each micro-batch by user; it does not yet maintain
-cross-batch session state. The Flask development server is also intended for
-local demonstration rather than production deployment.
+streaming scorer maintains user sessions across micro-batches with
+`flatMapGroupsWithState`, scores once after the eighth event, and stores state in
+a local Spark checkpoint. The Flask development server is intended for local
+demonstration rather than production deployment.
 
 The RFM KMeans model uses `k=4`, random seed `42`, and standardized R/F/M
 features. The generated segmentation JSON includes cluster summaries and up to

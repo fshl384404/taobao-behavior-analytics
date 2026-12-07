@@ -21,10 +21,13 @@ spark-submit --master 'local[*]' --class TrainModel \
   --conf spark.driver.memory=3g \
   --conf spark.ui.enabled=false \
   taobao-ml.jar \
-  "hdfs://localhost:9000$HDFS_ROOT/ml/sessions" \
+  "hdfs://localhost:9000$HDFS_ROOT/ml/point_in_time" \
   "hdfs://localhost:9000$HDFS_ROOT/models" \
   "hdfs://localhost:9000$HDFS_ROOT/ml/top_sessions" \
   > "$D/output/train.log" 2>&1
 
 echo "rc=$?"
+hdfs dfs -getmerge "$HDFS_ROOT/ml/top_sessions" "$D/output/top_sessions.csv"
+python3 "$ROOT/scripts/update_model_metrics.py" \
+  "$D/output/train.log" "$ROOT/rt/dashboard/model_metrics.json"
 grep -E "==========|AUC=|样本数|训练集|类别权重|LR 系数|GBT 特征|  [a-z_]+ +[0-9]|模型已保存|Top100" "$D/output/train.log"

@@ -22,6 +22,7 @@ echo "=== 启动 producer ==="
 pkill -f producer.py 2>/dev/null || true
 pkill -f RealtimeJob 2>/dev/null || true
 sleep 1
+rm -rf "$D/checkpoint-session"
 nohup python3 "$D/producer.py" 0.02 > "$D/producer.log" 2>&1 &
 sleep 2
 tail -2 "$D/producer.log"
@@ -31,7 +32,8 @@ nohup spark-submit --master 'local[*]' --class RealtimeJob \
   --conf spark.driver.memory=3g --conf spark.ui.enabled=false \
   realtime.jar \
   "hdfs://localhost:9000$HDFS_ROOT/models/gbt" \
-  "$D" > "$D/realtime.log" 2>&1 &
+  "$D" \
+  "$D/checkpoint-session" > "$D/realtime.log" 2>&1 &
 
 echo "等待 60 秒收集数据..."
 sleep 60
