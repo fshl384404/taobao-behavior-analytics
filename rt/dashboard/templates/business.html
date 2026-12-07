@@ -115,6 +115,68 @@
     </table>
   </div>
 </section>
+
+<div class="drawer-backdrop is-hidden" id="category-drawer" aria-hidden="true">
+  <aside class="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="category-drawer-title">
+    <div class="drawer-header">
+      <div>
+        <h2 id="category-drawer-title">品类详情</h2>
+        <p>品类行为、购买用户与关联品类</p>
+      </div>
+      <button class="button-link" id="close-category-drawer" type="button">关闭</button>
+    </div>
+    <div class="drawer-score">
+      <span>购买用户转化率</span>
+      <strong id="category-detail-conversion">--</strong>
+      <small id="category-detail-conversion-note">--</small>
+    </div>
+    <dl class="info-list drawer-details">
+      <div><dt>品类 ID</dt><dd id="category-detail-id">--</dd></div>
+      <div><dt>浏览用户</dt><dd id="category-detail-pv-users">--</dd></div>
+      <div><dt>购买用户</dt><dd id="category-detail-buy-users">--</dd></div>
+      <div><dt>再次购买用户</dt><dd id="category-detail-repeat">--</dd></div>
+      <div><dt>浏览事件</dt><dd id="category-detail-pv-events">--</dd></div>
+      <div><dt>购买事件</dt><dd id="category-detail-buy-events">--</dd></div>
+    </dl>
+    <section class="drawer-section">
+      <div class="drawer-section-heading">
+        <h3>用户行为</h3>
+        <span>去重用户数</span>
+      </div>
+      <div class="chart category-detail-chart" id="categoryDetailBehavior" role="img" aria-label="品类浏览、收藏、加购和购买用户数"></div>
+    </section>
+    <section class="drawer-section">
+      <div class="drawer-section-heading">
+        <h3>购买用户客群</h3>
+        <span id="category-segment-total">--</span>
+      </div>
+      <table class="definition-table drawer-feature-table">
+        <thead><tr><th>客群</th><th class="numeric">用户数</th><th class="numeric">占购买用户</th></tr></thead>
+        <tbody id="category-buyer-segments"></tbody>
+      </table>
+    </section>
+    <section class="drawer-section">
+      <div class="drawer-section-heading">
+        <h3>代表性购买用户</h3>
+        <span>按购买日和商品数排序</span>
+      </div>
+      <table class="definition-table category-user-table">
+        <thead><tr><th>用户</th><th class="numeric">购买记录</th><th class="numeric">最近购买</th></tr></thead>
+        <tbody id="category-representative-users"></tbody>
+      </table>
+    </section>
+    <section class="drawer-section">
+      <div class="drawer-section-heading">
+        <h3>共同购买品类</h3>
+        <span>同时购买两个品类的用户数</span>
+      </div>
+      <div class="related-category-list" id="related-categories"></div>
+    </section>
+    <div class="drawer-actions category-drawer-actions">
+      <a class="button-link" id="open-category-explorer" href="/explorer">在数据查询中查看</a>
+    </div>
+  </aside>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -122,9 +184,11 @@
   (() => {
     const matrixChart = App.createChart('categoryOpportunity');
     const repurchaseChart = App.createChart('repurchaseChart');
+    const categoryDetailChart = App.createChart('categoryDetailBehavior');
     let businessData = null;
     let categoryRows = [];
     let opportunityRows = [];
+    let categoryTrigger = null;
 
     function categoryUrl(categoryId) {
       return `/explorer?dataset=categories&category=${encodeURIComponent(categoryId)}`;
@@ -232,7 +296,7 @@
       matrixChart.off('click');
       matrixChart.on('click', params => {
         if (params.data?.category_id) {
-          window.location.href = categoryUrl(params.data.category_id);
+          openCategoryDrawer(params.data.category_id, matrixChart.getDom());
         }
       });
     }
@@ -249,9 +313,107 @@
       `).join('') || '<div class="empty-state">暂无符合条件的品类</div>';
       document.querySelectorAll('.opportunity-item').forEach(item => {
         item.addEventListener('click', () => {
-          window.location.href = categoryUrl(item.dataset.categoryId);
+          openCategoryDrawer(Number(item.dataset.categoryId), item);
         });
       });
+    }
+
+    function closeCategoryDrawer() {
+      const drawer = document.getElementById('category-drawer');
+      drawer.classList.add('is-hidden');
+      drawer.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('drawer-open');
+      if (categoryTrigger?.focus) categoryTrigger.focus();
+    }
+
+    function openCategoryDrawer(categoryId, trigger = null) {
+      const row = categoryRows.find(item => item.category_id === Number(categoryId));
+      if (!row) return;
+      categoryTrigger = trigger;
+      document.getElementById('category-drawer-title').textContent = `品类 ${row.category_id}`;
+      document.getElementById('category-detail-conversion').textContent =
+        App.percent(row.user_conversion);
+      document.getElementById('category-detail-conversion-note').textContent =
+        `${App.number(row.buy_users)} 名购买用户 / ${App.number(row.pv_users)} 名浏览用户`;
+      document.getElementById('category-detail-id').textContent = row.category_id;
+      document.getElementById('category-detail-pv-users').textContent = App.number(row.pv_users);
+      document.getElementById('category-detail-buy-users').textContent = App.number(row.buy_users);
+      document.getElementById('category-detail-repeat').textContent = App.number(row.repeat_buyers);
+      document.getElementById('category-detail-pv-events').textContent = App.number(row.pv_events);
+      document.getElementById('category-detail-buy-events').textContent = App.number(row.buy_events);
+      document.getElementById('open-category-explorer').href = categoryUrl(row.category_id);
+
+      const behavior = [
+        ['浏览用户', row.pv_users, App.palette.pv],
+        ['收藏用户', row.fav_users, App.palette.fav],
+        ['加购用户', row.cart_users, App.palette.cart],
+        ['购买用户', row.buy_users, App.palette.buy]
+      ];
+      categoryDetailChart.setOption({
+        animation: false,
+        grid: { left: 62, right: 18, top: 18, bottom: 30 },
+        tooltip: { trigger: 'axis', borderWidth: 1, borderColor: App.palette.rule },
+        xAxis: {
+          type: 'category',
+          data: behavior.map(item => item[0]),
+          axisLabel: { color: App.palette.text, fontSize: 9 },
+          axisLine: { lineStyle: { color: App.palette.rule } },
+          axisTick: { show: false }
+        },
+        yAxis: {
+          type: 'value',
+          axisLabel: { color: App.palette.muted, fontSize: 9 },
+          splitLine: { lineStyle: { color: '#e8ebe9' } }
+        },
+        series: [{
+          type: 'bar',
+          barWidth: '46%',
+          data: behavior.map(item => ({
+            value: item[1],
+            itemStyle: { color: item[2] }
+          }))
+        }]
+      });
+
+      const segments = row.buyer_segments || [];
+      document.getElementById('category-segment-total').textContent =
+        `${App.number(row.buy_users)} 名购买用户`;
+      document.getElementById('category-buyer-segments').innerHTML = segments.map(item => `
+        <tr>
+          <td>${App.escape(item.segment)}</td>
+          <td class="numeric">${App.number(item.users)}</td>
+          <td class="numeric">${App.percent(item.users / Math.max(row.buy_users, 1))}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('category-representative-users').innerHTML =
+        (row.representative_users || []).map(user => `
+          <tr>
+            <td><span class="id">${App.escape(user.user_id)}</span><small>${App.escape(user.segment)}</small></td>
+            <td class="numeric">${App.number(user.buy_days)} 日 / ${App.number(user.buy_items)} 个</td>
+            <td class="numeric">${App.escape(user.last_buy_date)}</td>
+          </tr>
+        `).join('');
+
+      document.getElementById('related-categories').innerHTML =
+        (row.related_categories || []).map(item => `
+          <button class="button-link related-category-button" type="button" data-category-id="${item.category_id}">
+            品类 ${item.category_id}<small>${App.number(item.shared_buyers)} 人共同购买</small>
+          </button>
+        `).join('') || '<span class="section-note">当前样本中没有共同购买品类</span>';
+      document.querySelectorAll('.related-category-button').forEach(button => {
+        button.addEventListener('click', () => {
+          openCategoryDrawer(Number(button.dataset.categoryId), button);
+          document.querySelector('#category-drawer .detail-drawer').scrollTop = 0;
+        });
+      });
+
+      const drawer = document.getElementById('category-drawer');
+      drawer.classList.remove('is-hidden');
+      drawer.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('drawer-open');
+      requestAnimationFrame(() => categoryDetailChart?.resize());
+      document.getElementById('close-category-drawer').focus();
     }
 
     function renderRepurchase(data) {
@@ -325,6 +487,18 @@
 
     document.getElementById('focus-segment').addEventListener('change', event => {
       renderFocusUsers(event.target.value);
+    });
+    document.getElementById('close-category-drawer').addEventListener('click', closeCategoryDrawer);
+    document.getElementById('category-drawer').addEventListener('click', event => {
+      if (event.target.id === 'category-drawer') closeCategoryDrawer();
+    });
+    document.addEventListener('keydown', event => {
+      if (
+        event.key === 'Escape'
+        && !document.getElementById('category-drawer').classList.contains('is-hidden')
+      ) {
+        closeCategoryDrawer();
+      }
     });
     load();
     window.addEventListener('resize', () => {

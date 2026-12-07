@@ -12,6 +12,15 @@ repeat_buyers AS (
          COUNT(CASE WHEN buy_days >= 2 THEN 1 END) AS repeat_buyers
   FROM purchase_days
   GROUP BY category_id
+),
+engagement AS (
+  SELECT category_id,
+         COUNT(CASE WHEN behavior_type = 'fav' THEN 1 END) AS fav_cnt,
+         COUNT(CASE WHEN behavior_type = 'cart' THEN 1 END) AS cart_cnt,
+         COUNT(DISTINCT CASE WHEN behavior_type = 'fav' THEN user_id END) AS fav_users,
+         COUNT(DISTINCT CASE WHEN behavior_type = 'cart' THEN user_id END) AS cart_users
+  FROM taobao.events_parquet
+  GROUP BY category_id
 )
 SELECT c.category_id,
        c.pv_cnt,
@@ -19,9 +28,14 @@ SELECT c.category_id,
        c.pv_users,
        c.buy_users,
        ROUND(c.buy_cnt / GREATEST(c.pv_cnt, 1), 6) AS conversion_rate,
-       COALESCE(r.repeat_buyers, 0) AS repeat_buyers
+       COALESCE(r.repeat_buyers, 0) AS repeat_buyers,
+       COALESCE(e.fav_cnt, 0) AS fav_cnt,
+       COALESCE(e.cart_cnt, 0) AS cart_cnt,
+       COALESCE(e.fav_users, 0) AS fav_users,
+       COALESCE(e.cart_users, 0) AS cart_users
 FROM taobao.ads_category c
 LEFT JOIN repeat_buyers r ON c.category_id = r.category_id
+LEFT JOIN engagement e ON c.category_id = e.category_id
 WHERE c.pv_users >= 100 AND c.buy_users > 0;
 
 DROP TABLE IF EXISTS taobao.ads_repurchase_user;
@@ -86,3 +100,15 @@ FROM (
   GROUP BY user_id, category_id
 ) ranked
 WHERE row_num = 1;
+
+DROP TABLE IF EXISTS taobao.ads_business_category_buyer;
+CREATE TABLE taobao.ads_business_category_buyer STORED AS PARQUET AS
+SELECT user_id,
+       category_id,
+       COUNT(DISTINCT TO_DATE(FROM_UNIXTIME(ts))) AS buy_days,
+       COUNT(DISTINCT item_id) AS buy_items,
+       COUNT(*) AS buy_events,
+       MAX(TO_DATE(FROM_UNIXTIME(ts))) AS last_buy_date
+FROM taobao.events_parquet
+WHERE behavior_type = 'buy'
+GROUP BY user_id, category_id;

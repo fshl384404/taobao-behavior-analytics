@@ -21,7 +21,8 @@ echo "=== 导出业务结果 ==="
 hive $CONF -S -e "
 SET hive.cli.print.header=false;
 SELECT category_id, pv_cnt, buy_cnt, pv_users, buy_users,
-       conversion_rate, repeat_buyers
+       conversion_rate, repeat_buyers, fav_cnt, cart_cnt,
+       fav_users, cart_users
 FROM taobao.ads_business_category
 ORDER BY pv_users DESC
 LIMIT 120;
@@ -47,6 +48,12 @@ SELECT user_id, category_id, buy_days
 FROM taobao.ads_business_user_category;
 " < /dev/null > "$OUT/business_user_category.tsv" 2>/dev/null
 
+hive $CONF -S -e "
+SET hive.cli.print.header=false;
+SELECT user_id, category_id, buy_days, buy_items, buy_events, last_buy_date
+FROM taobao.ads_business_category_buyer;
+" < /dev/null > "$OUT/business_category_buyers.tsv" 2>/dev/null
+
 if [[ -f "$OUT/rfm_users.tsv" ]]; then
   python3 "$ROOT/scripts/build_business_insights.py"
 fi
@@ -54,4 +61,5 @@ fi
 wc -l "$OUT/business_categories.tsv" \
   "$OUT/repurchase_users.tsv" \
   "$OUT/business_user_activity.tsv" \
-  "$OUT/business_user_category.tsv"
+  "$OUT/business_user_category.tsv" \
+  "$OUT/business_category_buyers.tsv"

@@ -4,6 +4,8 @@
 import datetime as dt
 import json
 import statistics
+from collections import Counter, defaultdict
+from itertools import combinations
 from pathlib import Path
 
 
@@ -21,6 +23,7 @@ SEGMENT_ORDER = {
     "流失风险用户": 2,
     "潜力用户": 3,
 }
+SEGMENTS = ["高价值用户", "活跃用户", "流失风险用户", "潜力用户"]
 
 
 def read_tsv(path, width):
@@ -44,7 +47,7 @@ def as_number(value, default=0.0):
 
 def build_categories():
     rows = []
-    for parts in read_tsv(OUTPUT / "business_categories.tsv", 7):
+    for parts in read_tsv(OUTPUT / "business_categories.tsv", 11):
         pv_users = int(parts[3])
         buy_users = int(parts[4])
         rows.append({
@@ -55,6 +58,10 @@ def build_categories():
             "buy_users": buy_users,
             "event_conversion": round(float(parts[5]), 6),
             "repeat_buyers": int(parts[6]),
+            "fav_events": int(parts[7]),
+            "cart_events": int(parts[8]),
+            "fav_users": int(parts[9]),
+            "cart_users": int(parts[10]),
             "user_conversion": round(buy_users / max(pv_users, 1), 6),
         })
 
@@ -72,6 +79,7 @@ def build_categories():
         ),
         reverse=True,
     )
+    attach_category_details(rows)
     return {
         "rows": rows,
         "median_pv_users": round(median_pv, 2),
@@ -79,6 +87,83 @@ def build_categories():
         "opportunity_count": len(opportunities),
         "opportunities": opportunities[:8],
     }
+
+
+def load_rfm_users():
+    rows = {}
+    for parts in read_tsv(OUTPUT / "rfm_users.tsv", 6):
+        rows[int(parts[0])] = {
+            "segment": parts[5],
+            "recency_days": as_number(parts[1]),
+            "frequency": int(parts[2]),
+            "monetary": int(parts[3]),
+        }
+    return rows
+
+
+def attach_category_details(category_rows):
+    category_ids = {row["category_id"] for row in category_rows}
+    rfm_rows = load_rfm_users()
+    buyers_by_category = defaultdict(list)
+    categories_by_user = defaultdict(set)
+    pair_counts = defaultdict(int)
+
+    for parts in read_tsv(OUTPUT / "business_category_buyers.tsv", 6):
+        user_id = int(parts[0])
+        category_id = int(parts[1])
+        if category_id not in category_ids:
+            continue
+        rfm = rfm_rows.get(user_id, {})
+        buyers_by_category[category_id].append({
+            "user_id": user_id,
+            "segment": rfm.get("segment", "未分群"),
+            "buy_days": int(parts[2]),
+            "buy_items": int(parts[3]),
+            "buy_events": int(parts[4]),
+            "last_buy_date": parts[5],
+        })
+        categories_by_user[user_id].add(category_id)
+
+    for user_categories in categories_by_user.values():
+        for pair in combinations(sorted(user_categories), 2):
+            pair_counts[pair] += 1
+
+    for row in category_rows:
+        category_id = row["category_id"]
+        buyers = buyers_by_category.get(category_id, [])
+        rows = [
+            {
+                "category_id": other_category_id,
+                "shared_buyers": pair_counts.get(
+                    tuple(sorted((category_id, other_category_id))),
+                    0,
+                ),
+            }
+            for other_category_id in category_ids
+            if other_category_id != category_id
+        ]
+        rows.sort(
+            key=lambda item: (item["shared_buyers"], -item["category_id"]),
+            reverse=True,
+        )
+        segment_counts = Counter(buyer["segment"] for buyer in buyers)
+        row["buyer_segments"] = [
+            {"segment": segment, "users": segment_counts.get(segment, 0)}
+            for segment in SEGMENTS
+        ]
+        row["representative_users"] = sorted(
+            buyers,
+            key=lambda buyer: (
+                -buyer["buy_days"],
+                -buyer["buy_items"],
+                -buyer["buy_events"],
+                buyer["user_id"],
+            ),
+        )[:8]
+        row["related_categories"] = [
+            item for item in rows[:6]
+            if item["shared_buyers"] > 0
+        ]
 
 
 def build_repurchase():
@@ -121,14 +206,7 @@ def build_repurchase():
 
 
 def build_focus_users():
-    rfm_rows = {}
-    for parts in read_tsv(OUTPUT / "rfm_users.tsv", 6):
-        rfm_rows[int(parts[0])] = {
-            "segment": parts[5],
-            "recency_days": as_number(parts[1]),
-            "frequency": int(parts[2]),
-            "monetary": int(parts[3]),
-        }
+    rfm_rows = load_rfm_users()
 
     activity = {}
     for parts in read_tsv(OUTPUT / "business_user_activity.tsv", 10):

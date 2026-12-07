@@ -802,6 +802,46 @@ body.drawer-open { overflow: hidden; }
 .drawer-feature-table td { padding: 9px 0; }
 .drawer-feature-table td:first-child { width: 46%; }
 
+.category-detail-chart { height: 190px; }
+
+.category-user-table th,
+.category-user-table td { padding: 9px 0; }
+
+.category-user-table td:first-child { width: 42%; }
+.category-user-table td small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 9px;
+}
+
+.related-category-list {
+  display: grid;
+  gap: 7px;
+}
+
+.related-category-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 38px;
+  text-align: left;
+}
+
+.related-category-button small {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.category-drawer-actions {
+  margin-top: 18px;
+  border-top: 1px solid var(--rule);
+  padding-top: 18px;
+}
+
 .behavior-path {
   position: relative;
   display: grid;
