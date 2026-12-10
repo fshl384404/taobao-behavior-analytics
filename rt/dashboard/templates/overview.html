@@ -118,9 +118,9 @@
     const trendChart = App.createChart('overviewTrend');
 
     function probabilityRange(score) {
-      if (score >= 0.7) return ['≥ 70%', 'high'];
-      if (score >= 0.4) return ['40%–69%', 'medium'];
-      return ['< 40%', 'low'];
+      if (score >= 0.2) return ['≥ 20%', 'high'];
+      if (score >= 0.1) return ['10%–19%', 'medium'];
+      return ['< 10%', 'low'];
     }
 
     function renderSessions(rows, updated) {

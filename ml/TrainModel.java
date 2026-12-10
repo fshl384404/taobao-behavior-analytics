@@ -28,7 +28,8 @@ public class TrainModel {
         "prior_session_count", "prior_buy_cnt", "prior_cart_cnt",
         "prior_view_cnt", "prior_buy_rate"
     };
-    private static final double[] THRESHOLDS = {0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
+    private static final double EVALUATION_THRESHOLD = 0.10;
+    private static final double[] THRESHOLDS = {0.08, 0.10, 0.12, 0.15, 0.20, 0.30, 0.40};
 
     public static void main(String[] args) throws Exception {
         String hdfsRoot = System.getenv().getOrDefault(
@@ -44,7 +45,7 @@ public class TrainModel {
         SparkSession spark = SparkSession.builder()
                 .appName("TaobaoConversionModel")
                 .getOrCreate();
-        spark.sparkContext().setLogLevel("WARN");
+        spark.sparkContext().setLogLevel("OFF");
 
         Dataset<Row> raw = spark.read().parquet(datasetPath);
         long total = raw.count();
@@ -74,13 +75,10 @@ public class TrainModel {
 
         long trainCount = trainRaw.count();
         long trainPos = trainRaw.filter(col("label").equalTo(1.0)).count();
-        long trainNeg = trainCount - trainPos;
-        double wPos = trainCount / (2.0 * Math.max(trainPos, 1));
-        double wNeg = trainCount / (2.0 * Math.max(trainNeg, 1));
-        Dataset<Row> train = trainRaw.withColumn("weight",
-                when(col("label").equalTo(1.0), wPos).otherwise(wNeg));
+        Dataset<Row> train = trainRaw;
         Dataset<Row> test = testRaw.cache();
-        System.out.printf("类别权重: 正=%.3f，负=%.3f%n", wPos, wNeg);
+        System.out.printf("训练正样本比例: %.4f，概率评估阈值: %.2f%n",
+                trainPos * 1.0 / Math.max(trainCount, 1), EVALUATION_THRESHOLD);
         train = train.cache();
         System.out.println("训练集: " + trainCount + "，测试集: " + test.count());
 
@@ -95,10 +93,9 @@ public class TrainModel {
                 .setRegParam(0.01)
                 .setElasticNetParam(0.0)
                 .setLabelCol("label")
-                .setFeaturesCol("features")
-                .setWeightCol("weight");
+                .setFeaturesCol("features");
         LogisticRegressionModel lrModel = lr.fit(train);
-        Dataset<Row> lrPred = lrModel.transform(test);
+        Dataset<Row> lrPred = withScore(lrModel.transform(test));
         evaluate("逻辑回归", lrPred);
 
         Vector lrCoef = lrModel.coefficients();
@@ -113,19 +110,15 @@ public class TrainModel {
         // 梯度提升树
         GBTClassifier gbt = new GBTClassifier()
                 .setMaxDepth(5)
-                .setMaxIter(50)
-                .setStepSize(0.1)
+                .setMaxIter(100)
+                .setStepSize(0.05)
                 .setLabelCol("label")
-                .setFeaturesCol("features")
-                .setWeightCol("weight");
+                .setFeaturesCol("features");
         GBTClassificationModel gbtModel = gbt.fit(train);
-        Dataset<Row> gbtPred = gbtModel.transform(test);
+        Dataset<Row> gbtPred = withScore(gbtModel.transform(test));
         evaluate("梯度提升树", gbtPred);
 
-        Dataset<Row> gbtScored = gbtPred.withColumn(
-                "score",
-                vector_to_array(col("probability"), "float64").getItem(1)
-        );
+        Dataset<Row> gbtScored = gbtPred;
         double brier = gbtScored.agg(
                 avg(pow(col("score").minus(col("label")), 2))
         ).head().getDouble(0);
@@ -234,10 +227,14 @@ public class TrainModel {
     private static void evaluate(String name, Dataset<Row> pred) {
         BinaryClassificationEvaluator aucEval = aucEvaluator();
 
-        double tp = pred.filter(col("label").equalTo(1.0).and(col("prediction").equalTo(1.0))).count();
-        double fp = pred.filter(col("label").equalTo(0.0).and(col("prediction").equalTo(1.0))).count();
-        double tn = pred.filter(col("label").equalTo(0.0).and(col("prediction").equalTo(0.0))).count();
-        double fn = pred.filter(col("label").equalTo(1.0).and(col("prediction").equalTo(0.0))).count();
+        double tp = pred.filter(col("label").equalTo(1.0)
+                .and(col("score").geq(EVALUATION_THRESHOLD))).count();
+        double fp = pred.filter(col("label").equalTo(0.0)
+                .and(col("score").geq(EVALUATION_THRESHOLD))).count();
+        double tn = pred.filter(col("label").equalTo(0.0)
+                .and(col("score").lt(EVALUATION_THRESHOLD))).count();
+        double fn = pred.filter(col("label").equalTo(1.0)
+                .and(col("score").lt(EVALUATION_THRESHOLD))).count();
         double accuracy = ratio(tp + tn, tp + fp + tn + fn);
         double precision = ratio(tp, tp + fp);
         double recall = ratio(tp, tp + fn);
@@ -250,30 +247,20 @@ public class TrainModel {
 
         System.out.println();
         System.out.println("========== " + name + " ==========");
-        System.out.printf("AUC=%.4f  Accuracy=%.4f  F1=%.4f  Precision=%.4f  Recall=%.4f%n",
-                aucEval.evaluate(pred), accuracy, f1, precision, recall);
+        System.out.printf("AUC=%.4f  Accuracy=%.4f  F1=%.4f  Precision=%.4f  Recall=%.4f  Threshold=%.2f%n",
+                aucEval.evaluate(pred), accuracy, f1, precision, recall, EVALUATION_THRESHOLD);
         System.out.printf("PR_AUC=%.4f%n", prAuc);
         System.out.printf("混淆矩阵: TP=%.0f FP=%.0f TN=%.0f FN=%.0f%n", tp, fp, tn, fn);
     }
 
     private static double rollingGbtAuc(Dataset<Row> trainRaw, Dataset<Row> testRaw) {
-        long trainCount = trainRaw.count();
-        long trainPositive = trainRaw.filter(col("label").equalTo(1.0)).count();
-        long trainNegative = trainCount - trainPositive;
-        double positiveWeight = trainCount / (2.0 * Math.max(trainPositive, 1));
-        double negativeWeight = trainCount / (2.0 * Math.max(trainNegative, 1));
-        Dataset<Row> train = trainRaw.withColumn(
-                "weight",
-                when(col("label").equalTo(1.0), positiveWeight).otherwise(negativeWeight)
-        );
         GBTClassificationModel model = new GBTClassifier()
                 .setMaxDepth(5)
-                .setMaxIter(50)
-                .setStepSize(0.1)
+                .setMaxIter(100)
+                .setStepSize(0.05)
                 .setLabelCol("label")
                 .setFeaturesCol("features")
-                .setWeightCol("weight")
-                .fit(train);
+                .fit(trainRaw);
         return auc(model.transform(testRaw));
     }
 
@@ -290,5 +277,12 @@ public class TrainModel {
 
     private static double ratio(double numerator, double denominator) {
         return denominator == 0 ? 0 : numerator / denominator;
+    }
+
+    private static Dataset<Row> withScore(Dataset<Row> prediction) {
+        return prediction.withColumn(
+                "score",
+                vector_to_array(col("probability"), "float64").getItem(1)
+        );
     }
 }

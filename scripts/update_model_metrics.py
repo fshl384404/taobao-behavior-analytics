@@ -44,6 +44,13 @@ def require(pattern, text, label):
 
 def main():
     text = LOG_PATH.read_text(encoding="utf-8")
+    # Spark may interleave an INFO line inside a metric line when stdout and
+    # stderr share a redirected file. Remove log records before parsing.
+    text = re.sub(
+        r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} [^\n]*\n?",
+        "",
+        text,
+    )
     summary = require(
         r"样本数: (\d+).*?正样本: (\d+).*?负样本: (\d+).*?正样本比例 ([\d.]+)%",
         text,
@@ -149,7 +156,7 @@ def main():
         int(confusion_rows[1][0]) + int(confusion_rows[1][3])
     ) / max(test, 1)
     output = {
-        "version": "Point-in-Time GBT v1.1",
+        "version": "Point-in-Time GBT v1.2",
         "dataset": {
             "samples": total,
             "positive": positive,
@@ -169,6 +176,7 @@ def main():
             model(0, "逻辑回归", "LR"),
             model(1, "梯度提升树", "GBT"),
         ],
+        "evaluation_threshold": 0.1,
         "brier_score": brier,
         "calibration": calibration,
         "thresholds": thresholds,
@@ -179,7 +187,7 @@ def main():
             "特征只使用预测时点之前的行为。",
             "标签表示预测时点之后、同一会话内是否发生购买。",
             "训练集使用 2017-11-25 至 12-01 的预测样本，测试集使用 12-02 至 12-03。",
-            "页面展示校准曲线与 Brier Score；预测概率仍使用原模型输出。",
+            "模型不再使用类别权重，避免概率整体抬高；展示与默认分类使用 0.10 阈值。",
         ],
     }
     OUTPUT_PATH.write_text(

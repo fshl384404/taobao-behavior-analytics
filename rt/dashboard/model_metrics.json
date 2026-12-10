@@ -1,5 +1,5 @@
 {
-  "version": "Point-in-Time GBT v1.1",
+  "version": "Point-in-Time GBT v1.2",
   "dataset": {
     "samples": 179802,
     "positive": 15698,
@@ -19,147 +19,150 @@
     {
       "name": "逻辑回归",
       "short_name": "LR",
-      "auc": 0.663,
-      "accuracy": 0.6945,
-      "f1": 0.2183,
-      "precision": 0.138,
-      "recall": 0.5222,
-      "pr_auc": 0.1521,
+      "auc": 0.662,
+      "accuracy": 0.7558,
+      "f1": 0.2235,
+      "precision": 0.151,
+      "recall": 0.4302,
+      "pr_auc": 0.1526,
       "confusion": {
-        "tp": 2128,
-        "fp": 13291,
-        "tn": 32514,
-        "fn": 1947
+        "tp": 1753,
+        "fp": 9858,
+        "tn": 35947,
+        "fn": 2322
       }
     },
     {
       "name": "梯度提升树",
       "short_name": "GBT",
-      "auc": 0.6469,
-      "accuracy": 0.7079,
-      "f1": 0.2108,
-      "precision": 0.1352,
-      "recall": 0.4775,
-      "pr_auc": 0.1449,
+      "auc": 0.6597,
+      "accuracy": 0.7303,
+      "f1": 0.2225,
+      "precision": 0.1455,
+      "recall": 0.4724,
+      "pr_auc": 0.1399,
       "confusion": {
-        "tp": 1946,
-        "fp": 12443,
-        "tn": 33362,
-        "fn": 2129
+        "tp": 1925,
+        "fp": 11302,
+        "tn": 34503,
+        "fn": 2150
       }
     }
   ],
-  "brier_score": 0.197013,
+  "evaluation_threshold": 0.1,
+  "brier_score": 0.073855,
   "calibration": [
     {
       "bucket": 0.0,
-      "predicted": 0.0747,
-      "actual": 0.0237,
-      "samples": 758
+      "predicted": 0.0666,
+      "actual": 0.0587,
+      "samples": 36653
     },
     {
       "bucket": 0.1,
-      "predicted": 0.1586,
-      "actual": 0.0395,
-      "samples": 4206
+      "predicted": 0.1311,
+      "actual": 0.1381,
+      "samples": 10534
     },
     {
       "bucket": 0.2,
-      "predicted": 0.2542,
-      "actual": 0.0478,
-      "samples": 8917
+      "predicted": 0.2378,
+      "actual": 0.1666,
+      "samples": 2071
     },
     {
       "bucket": 0.3,
-      "predicted": 0.3491,
-      "actual": 0.0605,
-      "samples": 10830
+      "predicted": 0.3351,
+      "actual": 0.1921,
+      "samples": 505
     },
     {
       "bucket": 0.4,
-      "predicted": 0.4493,
-      "actual": 0.0801,
-      "samples": 10780
+      "predicted": 0.4361,
+      "actual": 0.2537,
+      "samples": 67
     },
     {
       "bucket": 0.5,
-      "predicted": 0.5452,
-      "actual": 0.1057,
-      "samples": 7616
+      "predicted": 0.5365,
+      "actual": 0.0526,
+      "samples": 19
     },
     {
       "bucket": 0.6,
-      "predicted": 0.6463,
-      "actual": 0.1455,
-      "samples": 3987
+      "predicted": 0.6409,
+      "actual": 0.3571,
+      "samples": 14
     },
     {
       "bucket": 0.7,
-      "predicted": 0.7432,
-      "actual": 0.1902,
-      "samples": 2256
+      "predicted": 0.7562,
+      "actual": 0.25,
+      "samples": 12
     },
     {
       "bucket": 0.8,
-      "predicted": 0.8316,
-      "actual": 0.2462,
-      "samples": 524
-    },
-    {
-      "bucket": 0.9,
-      "predicted": 0.9105,
-      "actual": 0.5,
-      "samples": 6
+      "predicted": 0.831,
+      "actual": 0.4,
+      "samples": 5
     }
   ],
   "thresholds": [
     {
+      "threshold": 0.08,
+      "precision": 0.1208,
+      "recall": 0.6542,
+      "f1": 0.204,
+      "accuracy": 0.5829,
+      "predicted": 22061
+    },
+    {
+      "threshold": 0.1,
+      "precision": 0.1455,
+      "recall": 0.4724,
+      "f1": 0.2225,
+      "accuracy": 0.7303,
+      "predicted": 13227
+    },
+    {
+      "threshold": 0.12,
+      "precision": 0.16,
+      "recall": 0.3298,
+      "f1": 0.2155,
+      "accuracy": 0.8038,
+      "predicted": 8400
+    },
+    {
+      "threshold": 0.15,
+      "precision": 0.1686,
+      "recall": 0.2133,
+      "f1": 0.1883,
+      "accuracy": 0.8498,
+      "predicted": 5154
+    },
+    {
+      "threshold": 0.2,
+      "precision": 0.1745,
+      "recall": 0.1153,
+      "f1": 0.1389,
+      "accuracy": 0.8832,
+      "predicted": 2693
+    },
+    {
       "threshold": 0.3,
-      "precision": 0.0963,
-      "recall": 0.8503,
-      "f1": 0.1729,
-      "accuracy": 0.3355,
-      "predicted": 35999
+      "precision": 0.201,
+      "recall": 0.0307,
+      "f1": 0.0532,
+      "accuracy": 0.9108,
+      "predicted": 622
     },
     {
       "threshold": 0.4,
-      "precision": 0.1116,
-      "recall": 0.6896,
-      "f1": 0.1922,
-      "accuracy": 0.5264,
-      "predicted": 25169
-    },
-    {
-      "threshold": 0.5,
-      "precision": 0.1352,
-      "recall": 0.4775,
-      "f1": 0.2108,
-      "accuracy": 0.7079,
-      "predicted": 14389
-    },
-    {
-      "threshold": 0.6,
-      "precision": 0.1685,
-      "recall": 0.28,
-      "f1": 0.2104,
-      "accuracy": 0.8283,
-      "predicted": 6773
-    },
-    {
-      "threshold": 0.7,
-      "precision": 0.2014,
-      "recall": 0.1377,
-      "f1": 0.1635,
-      "accuracy": 0.8849,
-      "predicted": 2786
-    },
-    {
-      "threshold": 0.8,
-      "precision": 0.2491,
-      "recall": 0.0324,
-      "f1": 0.0573,
-      "accuracy": 0.913,
-      "predicted": 530
+      "precision": 0.2393,
+      "recall": 0.0069,
+      "f1": 0.0134,
+      "accuracy": 0.9171,
+      "predicted": 117
     }
   ],
   "rolling_validation": [
@@ -167,95 +170,95 @@
       "fold": 1,
       "train": 91651,
       "test": 38271,
-      "auc": 0.6542
+      "auc": 0.6648
     },
     {
       "fold": 2,
       "train": 129922,
       "test": 49880,
-      "auc": 0.6469
+      "auc": 0.6596
     }
   ],
   "features": [
     {
-      "name": "start_hour",
-      "label": "会话开始时点",
-      "importance": 0.1162
-    },
-    {
-      "name": "duration_sec",
-      "label": "预测时点前的会话时长",
-      "importance": 0.1039
-    },
-    {
-      "name": "prior_cart_cnt",
-      "label": "当前会话前的历史加购次数",
-      "importance": 0.102
-    },
-    {
-      "name": "prior_view_cnt",
-      "label": "当前会话前的历史浏览次数",
-      "importance": 0.0966
-    },
-    {
-      "name": "prior_session_count",
-      "label": "当前会话前的历史会话数",
-      "importance": 0.0926
-    },
-    {
       "name": "view_per_item",
       "label": "人均商品浏览深度",
-      "importance": 0.0889
-    },
-    {
-      "name": "cat_cnt",
-      "label": "预测时点前的跨品类数",
-      "importance": 0.0889
+      "importance": 0.1497
     },
     {
       "name": "prior_buy_rate",
       "label": "当前会话前的历史购买率",
-      "importance": 0.0822
+      "importance": 0.1186
     },
     {
-      "name": "weekday",
-      "label": "星期",
-      "importance": 0.0462
+      "name": "cat_cnt",
+      "label": "预测时点前的跨品类数",
+      "importance": 0.108
     },
     {
-      "name": "unique_items",
-      "label": "预测时点前的独立商品数",
-      "importance": 0.0348
+      "name": "duration_sec",
+      "label": "预测时点前的会话时长",
+      "importance": 0.0967
+    },
+    {
+      "name": "start_hour",
+      "label": "会话开始时点",
+      "importance": 0.0953
+    },
+    {
+      "name": "prior_session_count",
+      "label": "当前会话前的历史会话数",
+      "importance": 0.0953
+    },
+    {
+      "name": "prior_view_cnt",
+      "label": "当前会话前的历史浏览次数",
+      "importance": 0.0782
+    },
+    {
+      "name": "prior_cart_cnt",
+      "label": "当前会话前的历史加购次数",
+      "importance": 0.0698
     },
     {
       "name": "prior_buy_cnt",
       "label": "当前会话前的历史购买次数",
-      "importance": 0.0335
+      "importance": 0.053
+    },
+    {
+      "name": "unique_items",
+      "label": "预测时点前的独立商品数",
+      "importance": 0.0518
+    },
+    {
+      "name": "weekday",
+      "label": "星期",
+      "importance": 0.0282
     },
     {
       "name": "fav_view_ratio",
       "label": "收藏 / 浏览比",
-      "importance": 0.0291
+      "importance": 0.0147
     },
     {
       "name": "fav_cnt",
       "label": "预测时点前的收藏次数",
-      "importance": 0.0261
+      "importance": 0.0137
     },
     {
       "name": "view_cnt",
       "label": "预测时点前的浏览次数",
-      "importance": 0.0249
-    },
-    {
-      "name": "cart_view_ratio",
-      "label": "加购 / 浏览比",
-      "importance": 0.0226
+      "importance": 0.013
     },
     {
       "name": "cart_cnt",
       "label": "预测时点前的加购次数",
-      "importance": 0.0115
+      "importance": 0.0081
+    },
+    {
+      "name": "cart_view_ratio",
+      "label": "加购 / 浏览比",
+      "importance": 0.0057
     }
   ],
   "notes": [
@@ -263,6 +266,6 @@
     "特征只使用预测时点之前的行为。",
     "标签表示预测时点之后、同一会话内是否发生购买。",
     "训练集使用 2017-11-25 至 12-01 的预测样本，测试集使用 12-02 至 12-03。",
-    "页面展示校准曲线与 Brier Score；预测概率仍使用原模型输出。"
+    "模型不再使用类别权重，避免概率整体抬高；展示与默认分类使用 0.10 阈值。"
   ]
 }

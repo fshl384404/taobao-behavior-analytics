@@ -3,6 +3,7 @@ data/
 output/
 ml/classes/
 ml/output/
+ml/experiments/
 ml/*.jar
 rt/classes/
 rt/*.jar

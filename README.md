@@ -9,7 +9,7 @@ end-to-end offline and streaming analytics workflow.
 - Load sampled behavior events into HDFS and Hive.
 - Build a date-partitioned Parquet table for analytical queries.
 - Calculate conversion funnel, hourly activity, weekday activity and category performance.
-- Train Logistic Regression and Gradient-Boosted Tree classifiers on point-in-time session features.
+- Train Logistic Regression and Gradient-Boosted Tree classifiers on point-in-time session features without distorting the probability scale with class weights.
 - Build leak-free point-in-time examples: prefix features are collected before
   each prediction timestamp and the label uses only later purchase behavior.
 - Maintain real-time session state across micro-batches and score each session
@@ -18,7 +18,7 @@ end-to-end offline and streaming analytics workflow.
   job restart.
 - Build historical user features from earlier sessions and validate the model
   with rolling time splits.
-- Evaluate probability calibration, Brier Score and six decision thresholds.
+- Evaluate probability calibration, Brier Score and seven decision thresholds.
 - Score current streaming micro-batch user aggregates with the trained GBT model.
 - Persist real-time session scores to HBase through the HBase REST API.
 - Build category conversion matrices, repurchase intervals and a ranked user
@@ -194,8 +194,8 @@ JSON endpoints:
 
 | Model | AUC | Accuracy | Precision | Recall | F1 | PR-AUC |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Logistic Regression | 0.6630 | 0.6945 | 0.1380 | 0.5222 | 0.2183 | 0.1521 |
-| Gradient-Boosted Trees | 0.6469 | 0.7079 | 0.1352 | 0.4775 | 0.2108 | 0.1449 |
+| Logistic Regression | 0.6620 | 0.7558 | 0.1510 | 0.4302 | 0.2235 | 0.1526 |
+| Gradient-Boosted Trees | 0.6597 | 0.7303 | 0.1455 | 0.4724 | 0.2225 | 0.1399 |
 
 Point-in-time dataset:
 
@@ -207,11 +207,11 @@ Point-in-time dataset:
 
 The model uses only behavior before the prediction point. Historical features
 include previous session count, purchases, carts, views and purchase rate.
-Two rolling time folds produce AUC values of `0.6542` and `0.6469`.
+Two rolling time folds produce AUC values of `0.6648` and `0.6596`.
 
-GBT reaches a Brier Score of `0.197013`. The dashboard exposes thresholds from
-`0.3` to `0.8`; the default `0.5` threshold has precision `0.1352`, recall
-`0.4775` and F1 `0.2108`.
+GBT reaches a Brier Score of `0.073855`. The dashboard exposes thresholds from
+`0.08` to `0.40`; the default `0.10` threshold has precision `0.1455`, recall
+`0.4724`, F1 `0.2225` and accuracy `0.7303`.
 
 The current implementation is a single-node demonstration environment. The
 streaming scorer maintains user sessions across micro-batches with

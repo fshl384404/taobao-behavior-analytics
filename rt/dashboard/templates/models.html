@@ -123,7 +123,7 @@
   <div class="method-sequence">
     <article><span>1</span><strong>会话切分</strong><p>同一用户相邻行为间隔超过 30 分钟时开启新会话。</p></article>
     <article><span>2</span><strong>特征构造</strong><p>统计浏览、收藏、加购、独立商品数、品类数和会话时长。</p></article>
-    <article><span>3</span><strong>不平衡处理</strong><p>正样本占 {{ "%.2f"|format(model_metrics.dataset.positive_rate * 100) }}%，使用类别权重调整正负样本贡献。</p></article>
+    <article><span>3</span><strong>概率校准</strong><p>正样本占 {{ "%.2f"|format(model_metrics.dataset.positive_rate * 100) }}%。模型不使用类别权重，保留可解释的概率尺度，并在默认 10% 阈值下比较精确率与召回率。</p></article>
     <article><span>4</span><strong>模型比较</strong><p>使用同一测试集比较逻辑回归与梯度提升树。</p></article>
   </div>
 </section>
@@ -376,7 +376,8 @@
           <tr><th>预测购买人数</th><td class="numeric">${App.number(row.predicted)}</td></tr>
         `;
       };
-      const defaultThreshold = thresholds.find(row => row.threshold === 0.5) || thresholds[0];
+      const configuredThreshold = Number(metrics.evaluation_threshold || 0.1);
+      const defaultThreshold = thresholds.find(row => row.threshold === configuredThreshold) || thresholds[0];
       if (defaultThreshold) select.value = String(defaultThreshold.threshold);
       renderThreshold(select.value);
       select.onchange = event => renderThreshold(event.target.value);

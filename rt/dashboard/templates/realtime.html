@@ -103,7 +103,7 @@
         <tr><td>购买率</td><td><code>buy / pv</code></td><td>购买事件数相对浏览事件数</td></tr>
         <tr><td>预测时点</td><td><code>event_count = 8</code></td><td>会话前 8 个行为完成后生成一次预测</td></tr>
         <tr><td>累计批次</td><td><code>state batch count</code></td><td>该会话状态由多少个 5 秒微批共同累积</td></tr>
-        <tr><td>预测概率</td><td><code>GBTClassifier probability</code></td><td>模型输出值，用于排序，不代表真实成交概率校准</td></tr>
+        <tr><td>预测概率</td><td><code>GBTClassifier probability</code></td><td>测试集发生率与预测概率接近；仍不等同于因果成交概率</td></tr>
       </tbody>
     </table>
   </div>
@@ -120,14 +120,14 @@
     let filter = 'all';
 
     function probabilityRange(score) {
-      if (score >= 0.7) return ['≥ 70%', 'high'];
-      if (score >= 0.4) return ['40%–69%', 'medium'];
-      return ['< 40%', 'low'];
+      if (score >= 0.2) return ['≥ 20%', 'high'];
+      if (score >= 0.1) return ['10%–19%', 'medium'];
+      return ['< 10%', 'low'];
     }
 
     function renderSessions() {
       const body = document.getElementById('realtime-sessions');
-      const rows = filter === 'high' ? latestScores.filter(row => row.score >= 0.7) : latestScores;
+      const rows = filter === 'high' ? latestScores.filter(row => row.score >= 0.2) : latestScores;
       body.innerHTML = rows.map((row, index) => {
         const [label, level] = probabilityRange(row.score);
         return `<tr>
